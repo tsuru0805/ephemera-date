@@ -53,6 +53,12 @@ const fmtAt = (sec: number) => {
   return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
 };
 
+/** The seal on a "kept in the box" telegram (right 12, top 36, 56 square): the line beside it (the date's name) and
+ *  the first line of the message under it keep clear of it — they wrap before it instead of running under it.
+ *  A telegram with no seal gives the words the whole width. Pure, tested (longwords-tickets). */
+export const SEAL_ROOM = 12 + 56 + 6 - 12;   // from the words' right edge (margin 12) to clear of the seal's left side
+export const sealRoom = (kind: DateEvent["kind"]) => (kind === "close" ? SEAL_ROOM : 0);
+
 // one card per event, in the order they happened
 export function DateEventCard({ ev, plan, onOpen }: { ev: DateEvent; plan?: DatePlanBrief; onOpen?: () => void }) {
   const name = plan ? `「${plan.title_en.replace(/\n/g, " ")}」` : "";
@@ -77,6 +83,7 @@ export function DateEventCard({ ev, plan, onOpen }: { ev: DateEvent; plan?: Date
   // telegram paper: something changed (telegram_auto/manual) / cancelled / kept in the box
   const line = ev.kind === "close" ? name : ev.kind === "cancel" ? "有一封电报" : "有一封新电报";
   const foot = ev.kind === "close" ? (plan?.paper_no ? `No. ${plan.paper_no}` : "") : name;
+  const room = sealRoom(ev.kind);
   return (
     <Pressable style={st.tele} onPress={onOpen} testID={`date-telegram-${ev.kind}`}>
       <View style={st.teleTop}>
@@ -84,14 +91,14 @@ export function DateEventCard({ ev, plan, onOpen }: { ev: DateEvent; plan?: Date
         <Text style={st.teleAt}>{fmtAt(ev.created_at)}</Text>
       </View>
       <View style={st.teleTop2} />
-      {line ? <Text style={st.teleLine}>{line}</Text> : null}
-      <View style={st.teleMsgWrap}>
+      {line ? <Text testID="tele-line" style={[st.teleLine, room ? { marginRight: 12 + room } : null]}>{line}</Text> : null}
+      <View style={[st.teleMsgWrap, room ? { paddingRight: room } : null]}>
         {/* 打字机体(Courier Prime)没有中文:含中文的电报整条用宋体(同一种字、字距不撑开);纯数字/英文照旧打字机体 */}
-        <Text style={[st.teleMsg, { fontFamily: ff(ev.text ?? "", FF.type, FF.serif) }]}>{ev.text}</Text>
+        <Text testID="tele-msg" style={[st.teleMsg, { fontFamily: ff(ev.text ?? "", FF.type, FF.serif) }]}>{ev.text}</Text>
       </View>
       <View style={st.teleFt}>
-        <Text style={st.teleFoot}>{foot}</Text>
-        <Text style={st.link}>去看看 ›</Text>
+        <Text testID="tele-foot" style={st.teleFoot}>{foot}</Text>
+        <Text testID="tele-link" style={[st.link, st.teleGo]}>去看看 ›</Text>
       </View>
       {ev.kind === "cancel" ? (
         <View style={st.void} pointerEvents="none">
@@ -99,7 +106,7 @@ export function DateEventCard({ ev, plan, onOpen }: { ev: DateEvent; plan?: Date
         </View>
       ) : null}
       {ev.kind === "close" ? (
-        <View style={st.boxSeal} pointerEvents="none">
+        <View testID="tele-seal" style={st.boxSeal} pointerEvents="none">
           <SvgXml xml={boxSealXml()} width={56} height={56} />
         </View>
       ) : null}
@@ -144,7 +151,9 @@ const st = StyleSheet.create({
   teleMsgWrap: { marginTop: 6, marginHorizontal: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "rgba(99,68,88,0.22)" },
   teleMsg: { fontFamily: FF.type, fontSize: 13.5, lineHeight: 21, color: EPH.ink },
   teleFt: { marginTop: 8, marginHorizontal: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  teleFoot: { fontFamily: FF.italic, fontSize: 11, color: EPH.ink, opacity: 0.85 },
+  // a long name at the foot wraps (it is never cut) and leaves 「去看看 ›」 its one line
+  teleFoot: { flexShrink: 1, marginRight: 12, fontFamily: FF.italic, fontSize: 11, color: EPH.ink, opacity: 0.85 },
+  teleGo: { flexShrink: 0 },
   void: { position: "absolute", right: 16, top: 44, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1.6, borderColor: EPH.route, transform: [{ rotate: "-9deg" }], opacity: 0.82 },
   voidT: { fontFamily: FF.black, fontSize: 13, letterSpacing: 2.8, color: EPH.route },
   boxSeal: { position: "absolute", right: 12, top: 36, transform: [{ rotate: "8deg" }] },

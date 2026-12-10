@@ -2,7 +2,7 @@
 // 底部「开始今天」。着装、要带的东西取自准备清单「穿什么」「带什么」;地点=第 1 站,公开了才写名字。
 import { type Href, useLocalSearchParams, useRouter } from "../../nav/router";
 import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, View, type LayoutChangeEvent } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import { calm } from "./calm";
 import { Art, BackKey, FitLine, FoilLine, Paper, pressIn, Stage, Svg, FitText } from "./components";
@@ -22,6 +22,18 @@ const CW = 346, CH = 640;
 export const INVITE_MIN_H = 818;
 const ZH_BIG_W = CW - 80; // 大请柬中文名一行的宽度(两侧框线 + 花各让 40)
 
+/** 表格从 282 起往下长(着装 / 要带的东西多少行都写全);TOP SECRET 章在表格下面右边(原来钉在 top 493,
+ *  表格一长就盖字):至少在原位,表格长过它就跟在表格下面;请柬跟着加长,底下的按钮一起往下挪,整页可以滑到。
+ *  tableH=量出来的表格高(null=还没量,按原样);stamp=要不要盖章。纯函数,测过(longwords-tickets) */
+export const INVITE_TABLE_TOP = 282, INVITE_STAMP = { top: 493, h: 51, gap: 18 }, INVITE_FOOT = 96;
+export function inviteLayout(tableH: number | null, stamp: boolean) {
+  const tableBottom = INVITE_TABLE_TOP + (tableH ?? 0);
+  const stampTop = Math.max(INVITE_STAMP.top, Math.ceil(tableBottom + INVITE_STAMP.gap));
+  const words = stamp ? stampTop + INVITE_STAMP.h : tableBottom;
+  const ch = tableH == null ? CH : Math.max(CH, Math.ceil(words + INVITE_FOOT));
+  return { stampTop, ch, shift: ch - CH };
+}
+
 function LineIn({ delay, children, style }: { delay: number; children: React.ReactNode; style?: object }) {
   const t = useSharedValue(0);
   useEffect(() => { t.value = withDelay(delay, withTiming(1, { duration: 700, easing: Easing.bezier(0.22, 1, 0.36, 1) })); }, [t, delay]);
@@ -37,6 +49,8 @@ export function EphemeraInviteScreen() {
   const { P } = useSkin();
   const { plan, her, mark, error, replace } = usePlan(id);
   const [prep, setPrep] = useState(false);
+  const [tableH, setTableH] = useState<number | null>(null);
+  const onTable = (e: LayoutChangeEvent) => { const v = e.nativeEvent.layout.height; setTableH((o) => (o != null && Math.abs(o - v) < 1 ? o : v)); };
   // 不藏行程:拆开要引擎记下才全开。拆信封那一下没报上(或请柬先读到了没拆的样子)=这里再报一次;
   // 报不上写明原因,点一下再试(不静默)
   const [openErr, setOpenErr] = useState<string | null>(null);
@@ -76,9 +90,11 @@ export function EphemeraInviteScreen() {
     ...(wear.length ? [["Dress code", wear.join(" · ")] as [string, string]] : []),
     ...(bring.length ? [["Bring", bring.map((b) => `· ${b}`).join("\n")] as [string, string]] : []),
   ];
+  // 不藏行程:没另外藏东西就不盖 TOP SECRET(小样 ?open=1)
+  const { stampTop, ch, shift } = inviteLayout(tableH, !route);
 
   return (
-    <Stage P={P} minH={INVITE_MIN_H} overlay={prep ? (
+    <Stage P={P} minH={INVITE_MIN_H + shift} overlay={prep ? (
       <Pressable style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, backgroundColor: rgba(P.sh, 0.4), zIndex: 45 }} onPress={() => setPrep(false)}>
         <PrepPop onClose={() => setPrep(false)}>
           <PrepCard plan={plan} her={her} P={P} live={prepLive} onToggle={(k, on) => { mark(k, on).catch(() => {}); }} />
@@ -86,8 +102,8 @@ export function EphemeraInviteScreen() {
       </Pressable>
     ) : null}>
       <BackKey color={P.deep} top={28} onPress={() => fly(`invite:${plan.id}`, `bigT:${plan.id}`, () => router.back(), { dur: 720, back: true })} />
-      <FlightSpot k={`invite:${plan.id}`} style={[{ position: "absolute", left: 22, top: 70, width: CW, height: CH }, cardSt]}>
-        <Paper w={CW} h={CH} d={deckle(CW, CH)} fill={P.paper} sh={P.sh} />
+      <FlightSpot k={`invite:${plan.id}`} style={[{ position: "absolute", left: 22, top: 70, width: CW, height: ch }, cardSt]}>
+        <Paper w={CW} h={ch} d={deckle(CW, ch)} fill={P.paper} sh={P.sh} />
         <View style={{ position: "absolute", left: 12, top: 12, right: 12, bottom: 12, borderWidth: 1.4, borderColor: P.deep }} pointerEvents="none">
           <View style={{ position: "absolute", left: 4, top: 4, right: 4, bottom: 4, borderWidth: 0.6, borderColor: P.deep }} />
         </View>
@@ -108,7 +124,7 @@ export function EphemeraInviteScreen() {
           </LineIn>
         </View>
         {/* 拆开以后,准备清单从请柬上的这几行进(着装/要带的就来自清单;原型只在信封页有入口) */}
-        <Pressable onPress={() => plan.prep.length && setPrep(true)} style={{ position: "absolute", left: 34, right: 34, top: 282, borderBottomWidth: 1, borderBottomColor: rgba(P.sh, 0.28) }} accessibilityLabel="准备清单">
+        <Pressable testID="invite-table" onLayout={onTable} onPress={() => plan.prep.length && setPrep(true)} style={{ position: "absolute", left: 34, right: 34, top: INVITE_TABLE_TOP, borderBottomWidth: 1, borderBottomColor: rgba(P.sh, 0.28) }} accessibilityLabel="准备清单">
           {rows.map(([k, v], i) => (
             <LineIn key={k} delay={320 + i * 70} style={{ flexDirection: "row", borderTopWidth: 1, borderTopColor: rgba(P.sh, 0.28) }}>
               <View style={{ width: 100, paddingHorizontal: 10, paddingTop: 13, paddingBottom: 11, borderRightWidth: 1, borderRightColor: rgba(P.sh, 0.28) }}>
@@ -116,7 +132,7 @@ export function EphemeraInviteScreen() {
               </View>
               <View style={{ flex: 1, paddingHorizontal: 10, paddingVertical: 11 }}>
                 {k === "Route" ? plan.stops.map((x) => (
-                  <Text key={x.stop_id} numberOfLines={1} testID="invite-route-row" style={[{ fontFamily: FF.serif5, fontSize: 14, lineHeight: 22, color: P.ink }, pressIn]}>
+                  <Text key={x.stop_id} testID="invite-route-row" style={[{ fontFamily: FF.serif5, fontSize: 14, lineHeight: 22, color: P.ink }, pressIn]}>
                     <Text style={{ fontFamily: FF.pf7, fontSize: 12, color: P.deep }}>{`${x.time ?? "—"}  `}</Text>{x.place ? placeName(x) : "（当天公开）"}
                   </Text>
                 )) : <Text style={[{ fontFamily: FF.serif5, fontSize: 14, lineHeight: 22, color: P.ink }, pressIn]}>{v}</Text>}
@@ -125,25 +141,24 @@ export function EphemeraInviteScreen() {
           ))}
         </Pressable>
         {/* 「最下面那行字母快飞出去了」:原来歪 6° 贴着框线 → 摆正、收在内框里(两种请柬同一行) */}
-        <FitText numberOfLines={1} adjustsFontSizeToFit style={{ position: "absolute", left: 34, right: 34, bottom: 40, textAlign: "center", fontFamily: FF.script, paddingRight: 8, fontSize: 19, color: P.deep }}>Good company makes a good day.</FitText>
-        {/* 不藏行程:没另外藏东西就不盖 TOP SECRET(小样 ?open=1) */}
-        {route ? null : <Animated.View style={[{ position: "absolute", right: 44, bottom: 96, width: 120, height: 51 }, stampSt]} pointerEvents="none">
+        <FitText testID="invite-foot" numberOfLines={1} adjustsFontSizeToFit style={{ position: "absolute", left: 34, right: 34, bottom: 40, textAlign: "center", fontFamily: FF.script, paddingRight: 8, fontSize: 19, color: P.deep }}>Good company makes a good day.</FitText>
+        {route ? null : <Animated.View testID="invite-stamp" style={[{ position: "absolute", right: 44, top: stampTop, width: 120, height: 51 }, stampSt]} pointerEvents="none">
           <Svg xml={secretXml(P.deep)} w={120} h={51} />
         </Animated.View>}
       </FlightSpot>
 
       {needTell && openErr ? (
         <Pressable onPress={tell} disabled={opening} testID="invite-open-err" accessibilityLabel="再告诉一次"
-          style={{ position: "absolute", left: 34, right: 34, top: 690, alignItems: "center", opacity: opening ? 0.5 : 1 }}>
+          style={{ position: "absolute", left: 34, right: 34, top: 690 + shift, alignItems: "center", opacity: opening ? 0.5 : 1 }}>
           <Text style={{ textAlign: "center", fontFamily: FF.serif5, fontSize: 11.5, lineHeight: 17, color: P.ink }}>{`拆开没告诉到${himName()}那边,行程还没打开 · ${openErr} · 点一下再试`}</Text>
         </Pressable>
       ) : null}
-      <Pressable onPress={() => fly(`invite:${plan.id}`, `day-strip:${plan.id}`, () => router.push(`/ephemera-day?id=${plan.id}&m=1` as Href), { dur: 820 })} style={{ position: "absolute", left: 80, right: 80, top: 726, height: 60, alignItems: "center" }} accessibilityLabel="开始今天">
+      <Pressable onPress={() => fly(`invite:${plan.id}`, `day-strip:${plan.id}`, () => router.push(`/ephemera-day?id=${plan.id}&m=1` as Href), { dur: 820 })} style={{ position: "absolute", left: 80, right: 80, top: 726 + shift, height: 60, alignItems: "center" }} accessibilityLabel="开始今天">
         <Text style={[{ fontFamily: FF.serif9, fontSize: 22, letterSpacing: 11, marginLeft: 11, color: P.btn }, pressIn]}>开始今天</Text>
         <FoilLine w={130} style={{ position: "absolute", top: 34 }} />
         <Text style={{ marginTop: 12, fontFamily: FF.pf7, fontSize: 7.5, letterSpacing: 3.2, color: P.btn, opacity: 0.85 }}>BEGIN THE DAY</Text>
       </Pressable>
-      <Pressable onPress={() => router.replace("/ephemera" as Href)} style={{ position: "absolute", left: 0, right: 0, top: 798, flexDirection: "row", justifyContent: "center", alignItems: "baseline" }} accessibilityLabel="先收进邀请盒">
+      <Pressable onPress={() => router.replace("/ephemera" as Href)} style={{ position: "absolute", left: 0, right: 0, top: 798 + shift, flexDirection: "row", justifyContent: "center", alignItems: "baseline" }} accessibilityLabel="先收进邀请盒">
         <Text style={{ fontFamily: FF.pf7I, fontSize: 13, color: P.ink, opacity: 0.75 }}>or,  </Text>
         <Text style={{ fontFamily: FF.serif5, fontSize: 12.5, letterSpacing: 2, color: P.ink, textDecorationLine: "underline", textDecorationStyle: "dotted" }}>先收进邀请盒</Text>
       </Pressable>

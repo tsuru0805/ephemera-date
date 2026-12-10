@@ -178,6 +178,8 @@ function Seg({ s, i, st, P, skin, clue, photo, title, over, onPress, onClue, onP
 }) {
   const y = HEAD + SEG * i, hidden = !s.place, locked = st === "locked" || st === "skipped", c = segC(skin, i), paper = paperOf(s);
   const shake = useSharedValue(0);
+  // 地名量出来的高(折成两行时下面那行「放一张照片」跟着往下让,和「Checked in.」那行对齐)
+  const [placeH, setPlaceH] = useState(19);
   const shakeSt = useAnimatedStyle(() => ({ transform: [{ translateX: shake.value }] }));
   const press = () => { if (!onPress()) shake.value = withSequence(withTiming(-5, { duration: 80 }), withTiming(5, { duration: 80 }), withTiming(0, { duration: 80 })); };
   const sub = st === "skipped" ? (s.skip_reason ? `跳过了：${s.skip_reason}` : "跳过了") : st === "done" ? "Checked in." : over ? "" : hidden ? (clue ? `线索：${s.clue ?? ""}` : `Opens at ${s.time ?? ""}`) : st === "now" ? "Your ticket is ready." : `Opens at ${s.time ?? ""}`;
@@ -189,8 +191,19 @@ function Seg({ s, i, st, P, skin, clue, photo, title, over, onPress, onClue, onP
         <Text style={{ position: "absolute", left: 18, top: 58, width: 56, fontFamily: FF.pf7, fontSize: 6.5, lineHeight: 10.4, letterSpacing: 1.4, color: P.ink, opacity: 0.7 }}>{kindLineNarrow(s)}</Text>
         <View style={{ position: "absolute", left: 80, top: 18, width: 172 }}>
           <Text style={{ fontFamily: FF.pf7, fontSize: 21, lineHeight: 22, color: P.ink }}>{s.time ?? "—"}</Text>
-          <Text numberOfLines={1} style={{ marginTop: 6, fontFamily: FF.serif7, fontSize: 14, lineHeight: 19, letterSpacing: hidden ? 7 : 0.6, color: hidden ? rgba(P.sh, 0.42) : P.ink }}>{hidden ? "? ? ?" : placeName(s)}</Text>
-          <Text numberOfLines={1} style={{ marginTop: 5, fontFamily: hidden && clue ? FF.serif5 : FF.pf7I, fontSize: hidden && clue ? 12 : 11, lineHeight: 15, color: P.deep }}>{sub}</Text>
+          {/* 地名(一格只有 172 宽,原来一长就成「…」):放不下先折成两行,两行还放不下再缩字 */}
+          {hidden ? (
+            <Text numberOfLines={1} style={{ marginTop: 6, fontFamily: FF.serif7, fontSize: 14, lineHeight: 19, letterSpacing: 7, color: rgba(P.sh, 0.42) }}>? ? ?</Text>
+          ) : (
+            <FitText testID={`day-place-${s.stop_id}`} onLayout={(e) => { const v = Math.round(e.nativeEvent.layout.height); setPlaceH((o) => (o === v ? o : v)); }} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7} style={{ marginTop: 6, fontFamily: FF.serif7, fontSize: 14, lineHeight: 19, letterSpacing: 0.6, color: P.ink }}>{placeName(s)}</FitText>
+          )}
+          {(hidden && clue) || st === "skipped" ? (
+            // 揭开的线索最多三行(地名还是「? ? ?」一行:18+22+6+19+4+3×14=111,一格 112 高);
+            // 跳过的原因:地名一行时最多两行(18+22+6+19+4+2×14=97),地名折成两行时一行(18+22+6+38+4+14=102),再长就缩字放进去
+            <FitText testID={`day-sub-${s.stop_id}`} numberOfLines={hidden ? 3 : placeH > 19 ? 1 : 2} adjustsFontSizeToFit minimumFontScale={0.7} style={{ marginTop: 4, fontFamily: hidden && clue ? FF.serif5 : FF.pf7I, fontSize: hidden && clue ? 12 : 11, lineHeight: 14, color: P.deep }}>{sub}</FitText>
+          ) : (
+            <Text numberOfLines={1} style={{ marginTop: 5, fontFamily: FF.pf7I, fontSize: 11, lineHeight: 15, color: P.deep }}>{sub}</Text>
+          )}
         </View>
         {hidden && !clue && s.clue ? (
           <View style={{ position: "absolute", left: 200, top: 80 }}>
@@ -215,7 +228,7 @@ function Seg({ s, i, st, P, skin, clue, photo, title, over, onPress, onClue, onP
         {(st === "done" || over) && st !== "skipped" ? (
           <>
             {st === "done" ? <View style={{ position: "absolute", left: SX - 4, top: 0, width: 88, height: SEG }} pointerEvents="none"><Mark paper={paper} c={c} title={title} /></View> : null}
-            <View style={{ position: "absolute", left: 152, top: 70 }}>
+            <View testID={`day-photo-${s.stop_id}`} style={{ position: "absolute", left: 152, top: 70 + Math.max(0, placeH - 19) }}>
               <DotLink onPress={photo ? undefined : onPhoto} plain={!!photo} color={P.deep} label="放一张照片" style={{ fontFamily: FF.serif5, fontSize: 10.5, letterSpacing: 1.3 }}>
                 {photo === "kept" ? "照片已封好 ♥" : photo === "skip" ? "这一站没放照片" : "放一张照片 ›"}
               </DotLink>
@@ -268,7 +281,7 @@ function TicketSheet({ plan, i, done, P, skin, onClose, onCheck }: { plan: Plan;
         {/* 矮屏(手机浏览器带着工具栏)整张票缩到放得下,不滚:电影票的副券在票脚、要往下撕,
             放在滚动页里既看不到也撕不动(手指往下拖被页面拿去滚) */}
         <View testID="ticket-fit" style={{ position: "absolute", left: 0, top: 0, width: 390, height: Math.max(H, ticketNeed(paper, noteFoot)), transform: [{ scale: ticketFit(H, paper, noteFoot) }], transformOrigin: "top center" }} pointerEvents="box-none">
-          <Animated.View style={[{ position: "absolute", left: 34, top: 58, width: 322, height: 690 }, st]} pointerEvents="box-none">
+          <Animated.View style={[{ position: "absolute", left: 34, top: 58, width: 322, height: Math.max(690, noteFoot + 16) }, st]} pointerEvents="box-none">
             <Ticket plan={plan} s={s} i={i} done={done} P={P} skin={skin} onCheck={onCheck} paper={paper} />
           </Animated.View>
         </View>

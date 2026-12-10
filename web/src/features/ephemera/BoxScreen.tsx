@@ -5,7 +5,7 @@
 import { type Href, useLocalSearchParams, useNavigation, useRouter } from "../../nav/router";
 import { usePreventRemove } from "@react-navigation/native"; // expo-router 自带的导航库(同一份;native-stack 据此在 iOS 拦住右滑返回)
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { Image, Keyboard, Pressable, ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { Image, Keyboard, Platform, Pressable, ScrollView, Text, View, type LayoutChangeEvent, type TextStyle, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { AbsKeyboardScroll } from "../../components/AbsKeyboardScroll";
 import Animated, { Easing, runOnJS, type SharedValue, useAnimatedProps, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from "react-native-reanimated";
@@ -15,7 +15,7 @@ import { type DateEvent, type EphemeraError, ephemeraApi, type HerOp, type HerPh
 import { Art, BackKey, CRINKLE, FitLine, FoilLine, FoilText, NavBar, Paper, PaperTex, PLAYFAIR_BLACK_FILE, pressIn, SEAL_BOW, Stage, Svg as SvgBox, TallScroll, useEphToast, useStage, FitText, naturalWidth, shapeShadow } from "./components";
 import { addStopOp, blankStop, CJK_TITLE_EN, dateValue, enNameError, type DraftStop, invitePaper, isBlank, lateStamps, lineOp, MAX_STOPS, mdDigits, missingLabel, neverSent, planOp, removeOp, type Seed, seedFromDiff, splitTitle, stopsLabel, timeDigits, timeOp, timeValue,
   type Eq, type Field, type FieldEv, fieldDirty, fieldInit, fieldShouldSend, fieldStep, type PlaceVal, envelopeFrom, placeEq, placeFieldOp, placeOfStop, type KindVal, kindEditableOf, kindEq, kindFieldOp, kindOpCarriesPlace, placeForKind } from "./backfill";
-import { CaretInput, FieldHint, HerLine, HINT, KindChip, KindPicker, MaskInput, PlaceSlips, placeKbGap, RowErr, RtStamp, SearchKey, SpineBand, usePlaceSearch } from "./BackfillParts";
+import { CaretInput, FieldHint, HerLine, HINT, KindChip, KindPicker, MaskInput, PlaceSlips, placeKbGap, RowErr, RtStamp, SearchKey, SpineBand, usePlaceSearch, useRowHeights } from "./BackfillParts";
 import { BF_TOP, DraftRow } from "./BackfillScreen";
 import { LateInviteMini, LateInvitePop } from "./LateInvite";
 import { PhotoFlow } from "./PhotoFlow";
@@ -70,6 +70,8 @@ export function EphemeraBoxScreen() {
   const [letterLand, setLetterLand] = useState(0);
   const [letterEd, setLetterEd] = useState(false);
   const [writeFirst, setWriteFirst] = useState(false);
+  const [flatNeed, setFlatNeed] = useState(BOX_PAGE_MIN_H); // 平铺页量出来的高(清单卡变长 / 页脚那一句话)
+  const [contractNeed, setContractNeed] = useState(CONTRACT_H); // 契约书页量出来的高(那一句话长 / 条款折行)
   const [draftDirty, setDraftDirty] = useState(false); // 写信 / 我先写一样 弹层里有没收好的字
   const herNow = () => { refreshHer().catch((e) => toast.show(`照片列表没刷新 · ${(e as Error).message} · 往下拉一下或重新进来`, 3000)); };
   const stack = useStackUploads(id, herNow);
@@ -196,13 +198,13 @@ export function EphemeraBoxScreen() {
         onScroll={scrollHandler} scrollEventThrottle={16} style={{ position: "absolute", left: 0, top: 0, width: 390, height: ph }}>
         {pages.map((k, idx) => {
           // the pages laid out at fixed places scroll on a short screen; the others scroll by themselves
-          const fixed = FIXED_PAGES.has(k), need = boxPageNeed(k), pph = fixed ? Math.max(ph, need) : ph;
+          const fixed = FIXED_PAGES.has(k), need = k === "flat" ? flatNeed : k === "contract" ? contractNeed : boxPageNeed(k), pph = fixed ? Math.max(ph, need) : ph;
           const Wrap = !fixed ? PlainPage : k === "card" ? FitPage : TallScroll;
           return (
           <View key={k} style={{ width: 390, height: ph, overflow: "hidden" }}>
             <Wrap have={ph} need={need} testID={k === "card" ? "box-page-fit-card" : `box-page-scroll-${k}`}>
             <PageDepth scrollX={scrollX} index={idx}>
-            {k === "flat" ? <Flat plan={plan} P={P} skin={skin} onGo={toPage} onPop={setPop} late={late}
+            {k === "flat" ? <Flat plan={plan} P={P} skin={skin} onGo={toPage} onPop={setPop} late={late} onNeed={setFlatNeed}
               onAsk={async () => { replace(await ephemeraApi.requestWrite(plan.id, `rw-${plan.id}-${Date.now().toString(36)}`)); }}
               onWriteFirst={() => setWriteFirst(true)} /> : null}
             {k === "flat" && plan.status === "done" ? (
@@ -224,7 +226,7 @@ export function EphemeraBoxScreen() {
             {k === "route" ? <RoutePage plan={plan} her={her} M={M} ph={ph} walkKm={walkKm} editing={editing} setEditing={setEditing} onRun={runOps} idle={idle} leaveRef={leaveRef} hold={hold}
               onOpen={(i) => { if (editing) { Keyboard.dismiss(); setAddPhoto({ i }); return; } mark(`sleeve:${plan.stops[i].stop_id}`).catch(() => {}); setPhoto({ i }); }}
               onUploadNew={async (sid, ph, onProgress) => { await ephemeraApi.uploadPhoto(plan.id, sid, ph, ph.caption, ph.clientId, onProgress); herNow(); }} /> : null}
-            {k === "contract" ? <Contract plan={plan} P={P} done={has(her, "contract_fp")} onPress={() => mark("contract_fp").catch(() => {})} /> : null}
+            {k === "contract" ? <Contract plan={plan} P={P} done={has(her, "contract_fp")} onPress={() => mark("contract_fp").catch(() => {})} onNeed={setContractNeed} /> : null}
             {k === "card" ? <CardPage plan={plan} P={P} torn={has(her, "card_torn")} onTear={() => mark("card_torn").catch(() => {})} ph={pph} /> : null}
             </PageDepth>
             </Wrap>
@@ -260,6 +262,18 @@ export const BOX_PAGE_MIN_H = 720;
 export const CONTRACT_H = 850;
 /** The card page: the card (265..567, turned) and its shadow; the big numbers below run under the bar by design */
 export const CARD_PAGE_H = 600;
+/** 平铺页:清单卡从 582 起、按半尺寸画、转 -7°(下沿多出约 12);默认那张(600 高)下面 174 本来就压在底栏下,
+ * 卡变长多少页就跟着长多少(纸底一起铺下去,长出来的条目滑得到)。没有契约书时那一句话放在页脚——所有纸的下面,
+ * 信、照片堆、小卡袋都盖不住它(原来钉在 668,正压在清单卡上,矮屏还被往上让的信盖住)。纯函数,有单测 */
+export const FLAT_PREP_TOP = 582, FLAT_PREP_UNDER_BAR = 174, FLAT_QUOTE_MIN_TOP = 880, FLAT_FOOT = 96;
+export function flatLayout(prepH: number | null, quoteH: number | null): { quoteTop: number | null; need: number } {
+  const prepBottom = prepH == null ? 0 : FLAT_PREP_TOP + prepH * 0.5 + 12;
+  // 原尺寸(600)那张照旧(下面 174 压在底栏下);长过它=页一直滑到卡脚(不然最后几条与「准备好了」滑不到)
+  const need = Math.max(BOX_PAGE_MIN_H, prepH != null && prepH > 600 ? Math.ceil(prepBottom + 24) : prepBottom - FLAT_PREP_UNDER_BAR);
+  if (quoteH == null) return { quoteTop: null, need };
+  const quoteTop = Math.max(FLAT_QUOTE_MIN_TOP, prepBottom + 18);
+  return { quoteTop, need: Math.max(need, Math.ceil(quoteTop + quoteH + FLAT_FOOT)) };
+}
 export const boxPageNeed = (k: string) => (k === "contract" ? CONTRACT_H : k === "card" ? CARD_PAGE_H : BOX_PAGE_MIN_H);
 /** How much the card page is scaled to show the card whole on a shorter screen (1 = it fits). Pure, tested. */
 export const fitScale = (have: number, need: number) => (have >= need || need <= 0 ? 1 : have / need);
@@ -566,9 +580,14 @@ function AskSlip({ plan, P, onAsk, onWriteFirst }: { plan: Plan; P: Skin; onAsk:
   );
 }
 
-function Flat({ plan, P, skin, onGo, onPop, late, onAsk, onWriteFirst }: { plan: Plan; P: Skin; skin: SkinKey; onGo: (k: string) => void; onPop: (k: "invite" | "prep") => void; late: { posted: string | null; to: string }; onAsk: () => Promise<void>; onWriteFirst: () => void }) {
+function Flat({ plan, P, skin, onGo, onPop, late, onAsk, onWriteFirst, onNeed }: { plan: Plan; P: Skin; skin: SkinKey; onGo: (k: string) => void; onPop: (k: "invite" | "prep") => void; late: { posted: string | null; to: string }; onAsk: () => Promise<void>; onWriteFirst: () => void; onNeed: (h: number) => void }) {
   const router = useRouter();
   const inv = invitePaper(plan);
+  const [prepH, setPrepH] = useState<number | null>(null);
+  const [quoteH, setQuoteH] = useState(0);
+  const footQuote = !plan.contract && !!plan.quote;
+  const lay = flatLayout(plan.prep.length ? prepH : null, footQuote ? quoteH : null);
+  useEffect(() => { onNeed(lay.need); }, [lay.need]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <View style={{ flex: 1, backgroundColor: P.paper2 }}>
       <PaperTex opacity={0.7} />
@@ -577,7 +596,6 @@ function Flat({ plan, P, skin, onGo, onPop, late, onAsk, onWriteFirst }: { plan:
       <Text style={{ position: "absolute", right: 24, top: 100, fontFamily: FF.pf7, fontSize: 7, letterSpacing: 2.1, color: P.ink }}>{`EVERYTHING FROM ${dateParts(plan.date).dot}`}</Text>
       {/* 在一起的第 N 天(引擎算,起点同「和他的第 N 天」) */}
       {plan.together_day ? <Text testID="flat-together-day" style={{ position: "absolute", right: 24, top: 116, fontFamily: FF.serif5, fontSize: 9, letterSpacing: 1.8, color: P.ink, opacity: 0.8 }}>{`在一起的第 ${plan.together_day} 天`}</Text> : null}
-      {!plan.contract && plan.quote ? <Text style={{ position: "absolute", left: 28, top: 668, width: 210, fontFamily: ff(plan.quote, FF.pf7I, FF.serif5), fontSize: 12, lineHeight: 19, color: P.deep, zIndex: 6 }}>{`“${plan.quote}”`}</Text> : null}
       {/* 信封 */}
       <View style={{ position: "absolute", left: -64, top: 96, width: 270, height: 178, transform: [{ rotate: "-10deg" }] }}>
         <Svg style={{ position: "absolute", left: 0, top: -96 }} width={270} height={98}><Path d="M0 98 L135 0 L270 98 Z" fill={P.envBack} /></Svg>
@@ -623,8 +641,13 @@ function Flat({ plan, P, skin, onGo, onPop, late, onAsk, onWriteFirst }: { plan:
       {plan.prep.length ? (
         <Pressable onPress={() => onPop("prep")} style={{ position: "absolute", left: 118, top: 582, width: 169, height: 300, transform: [{ rotate: "-7deg" }], zIndex: 3 }} accessibilityLabel="准备清单">
           {/* 直接按半尺寸画(原来整张 338 宽缩一半=字糊) */}
-          <PrepCard plan={plan} her={null} P={P} live={false} k={0.5} />
+          <PrepCard plan={plan} her={null} P={P} live={false} k={0.5} onHeight={setPrepH} />
         </Pressable>
+      ) : null}
+      {/* 那一句话(没有契约书时):页脚,所有纸的下面 */}
+      {footQuote && lay.quoteTop != null ? (
+        <Text testID="flat-quote" onLayout={(e) => { const v = Math.ceil(e.nativeEvent.layout.height); setQuoteH((o) => (o === v ? o : v)); }}
+          style={{ position: "absolute", left: 44, right: 44, top: lay.quoteTop, textAlign: "center", fontFamily: ff(plan.quote!, FF.pf7I, FF.serif5), fontSize: 12, lineHeight: 19, color: P.deep }}>{`“${plan.quote}”`}</Text>
       ) : null}
       {/* 小卡袋 → 小卡页 */}
       {plan.card ? (
@@ -642,7 +665,6 @@ function Flat({ plan, P, skin, onGo, onPop, late, onAsk, onWriteFirst }: { plan:
 // 末尾淡编号=补一站、点编号章两下=删这一站(引擎只许删她补的,他写的站回原因);他写的字不可点。
 // 头部那条日期/名字/书脊(set_plan)只在从没寄出过的那一盒(她补记的)编辑态出现;非编辑态她的一句话照常显示(小爱心 + 字)。
 // 她输入的东西不许悄悄丢:被拒=草稿留在那一行 + 引擎原话;补的站没填完/没存上/照片没传上=钢笔尖点了也不退出,那一行写明缺什么。
-const RT_ROW = 214;
 type NewPhoto = { uri: string; mimeType?: string | null; fileName?: string | null; caption: string; clientId: string };
 const errText = (e: unknown) => `没改成 · ${(e as Error).message}`;
 const tick = (ms = 60) => new Promise((r) => setTimeout(r, ms));
@@ -652,26 +674,26 @@ const RoutePathA = Animated.createAnimatedComponent(Path);
 /** 每一站:章缩放/透明度随「画到没画到」弹跳过渡(原型 CSS `.rtStamp{transition:scale .55s 弹性,opacity .3s}`);
  * 卡套/文字的滑入位移跟 scrollY 直接走,不加过渡(原型没给这部分转场)。children 是 render-prop,
  * 这样行内原来一大段依赖 RoutePage 自身状态闭包的 JSX 不用拆成另一个顶层组件也能用上这里的 useAnimatedStyle。 */
-function RowReveal({ scrollY, ph, top, i, totalLen, children }: {
-  scrollY: SharedValue<number>; ph: number; top: number; i: number; totalLen: number;
+function RowReveal({ scrollY, ph, top, i, totalLen, rowH, children }: {
+  scrollY: SharedValue<number>; ph: number; top: number; i: number; totalLen: number; rowH: number;
   children: (stampStyle: object, slideStyle: object, textStyle: object) => React.ReactNode;
 }) {
   const y0 = top + 18;
   // 章只在「亮/不亮」翻转那一下起动画(在 mapper 里每次滚动都新起 withTiming=带过冲的曲线每帧从头来,滑的时候章发颤;review)
   const sc = useSharedValue(0.3), op = useSharedValue(0.25);
-  useAnimatedReaction(() => stampRevealed(routeDrawn(scrollY.value, ph, y0, totalLen), i, RT_ROW), (on, prev) => {
+  useAnimatedReaction(() => stampRevealed(routeDrawn(scrollY.value, ph, y0, totalLen), i, rowH), (on, prev) => {
     if (on === prev) return;
     sc.value = withTiming(on ? 1 : 0.3, calm(550));
     op.value = withTiming(on ? 1 : 0.25, { duration: 300 });
   });
   const stampStyle = useAnimatedStyle(() => ({ transform: [{ scale: sc.value }], opacity: op.value }));
   const slideStyle = useAnimatedStyle(() => {
-    const t = sleeveSlideT(scrollY.value, ph, top, i);
+    const t = sleeveSlideT(scrollY.value, ph, top, i, rowH);
     const { dx, dy, rotateDeg, opacity } = sleeveSlideFrom(t);
     return { opacity, transform: [{ translateX: dx }, { translateY: dy }, { rotate: `${rotateDeg}deg` }] };
   });
   const textStyle = useAnimatedStyle(() => {
-    const t = sleeveSlideT(scrollY.value, ph, top, i);
+    const t = sleeveSlideT(scrollY.value, ph, top, i, rowH);
     const { dx, opacity } = textSlideFrom(t);
     return { opacity, transform: [{ translateX: dx }] };
   });
@@ -693,6 +715,7 @@ function RoutePage({ plan, her, M, ph, walkKm, onOpen, editing, setEditing, onRu
   /** 整盒的其余东西(照片还在传 / 写的没收好)能不能退出编辑态 */
   hold: () => Promise<boolean>;
 }) {
+  const router = useRouter();
   const n = plan.stops.length, canEdit = plan.status === "done", ed = editing && canEdit;
   const liveN = plan.stops.filter((s) => !s.skipped).length;   // 跳过的站不算进页头「N STOPS」与底下的「NN stops」
   // 头部那条(名字/日期/颜色,set_plan)只给从没寄出过的那一盒(她补记的);他写的盒子编辑态不出这条,站也不往下让
@@ -724,8 +747,10 @@ function RoutePage({ plan, her, M, ph, walkKm, onOpen, editing, setEditing, onRu
   const [newPhotoAt, setNewPhotoAt] = useState<string | null>(null);
   const search = usePlaceSearch();
   const rows = n + (ed ? drafts.length : 0);
-  const addY = top + rows * RT_ROW;
-  const bandY = ed ? addY + 60 : top + n * RT_ROW + 6;
+  // 行距=量出来的最高一站(字多的那站不再压到下一站的时间上);画线、盖章、滑入都吃这个行距
+  const { rowH, onCol } = useRowHeights([...plan.stops.map((s) => `s${s.stop_id}`), ...(ed ? drafts.map((d) => d.key) : [])]);
+  const addY = top + rows * rowH;
+  const bandY = ed ? addY + 60 : top + n * rowH + 6;
   const H = bandY + 76 + 150;
   const kept = plan.stops.filter((s) => her.photos.some((p) => p.stop_id === s.stop_id)).length;
   const [opening, setOpening] = useState<number | null>(null);
@@ -804,7 +829,7 @@ function RoutePage({ plan, her, M, ph, walkKm, onOpen, editing, setEditing, onRu
   leaveRef.current = async () => (ed ? settle() : true);
   const errsRef = useRef(errs);
   errsRef.current = errs;
-  const routeLen = rows > 1 ? (rows - 1) * RT_ROW : 0; // 脊线总长(往下划要画到这么长)
+  const routeLen = rows > 1 ? (rows - 1) * rowH : 0; // 脊线总长(往下划要画到这么长)
   const spineY0 = top + 18;
   const spineAnimatedProps = useAnimatedProps(() => {
     const drawn = routeDrawn(scrollY.value, ph, spineY0, routeLen);
@@ -822,6 +847,13 @@ function RoutePage({ plan, her, M, ph, walkKm, onOpen, editing, setEditing, onRu
         <Text style={{ fontFamily: FF.pf7, fontSize: 7, letterSpacing: 1.8, color: M.ink, opacity: 0.8 }}>{`NO. ${paperNo(plan)} · ${dateParts(plan.date).dot} · ${stopsLabel(liveN)}`}</Text>
         <Text style={{ marginTop: 10, fontFamily: FF.pf9, fontSize: 40, lineHeight: 38, letterSpacing: -0.8, color: M.title }}>{"The Way\nWe Went"}</Text>
         <Text style={{ marginTop: 8, fontFamily: FF.serif5, fontSize: 12, letterSpacing: 3.6, color: M.ink, opacity: 0.7 }}>那天走过的路</Text>
+        {/* 收进纪念盒以后进地图只剩这一处(当天页的 Map 钮只在约会当天);编辑态不出,免得半截改动离开 */}
+        {ed ? null : (
+          <Pressable onPress={() => router.push(`/ephemera-map?id=${plan.id}` as Href)} hitSlop={6} style={{ position: "absolute", right: canEdit ? 40 : 0, top: 14, height: 26, paddingHorizontal: 10, borderRadius: 13, flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: M.card, borderWidth: 0.8, borderColor: alpha(M.ink, 0.35) }} accessibilityLabel="地图" testID="box-route-map">
+            <Svg width={16} height={14} viewBox="0 0 16 14"><Path d="M1 2.5 L5.5 1 L10.5 2.5 L15 1 V11.5 L10.5 13 L5.5 11.5 L1 13Z M5.5 1 V11.5 M10.5 2.5 V13" fill="none" stroke={M.route} strokeWidth={1.1} strokeLinejoin="round" /></Svg>
+            <Text style={{ fontFamily: FF.pf7I, fontSize: 12, color: M.route }}>Map</Text>
+          </Pressable>
+        )}
         {canEdit ? (
           <Pressable onPress={pen} hitSlop={8} style={{ position: "absolute", right: 0, top: 12, width: 30, height: 30, borderRadius: 15, backgroundColor: M.route, alignItems: "center", justifyContent: "center" }} accessibilityLabel="编辑" accessibilityState={{ selected: ed }} testID="box-pen">
             <Svg width={15} height={15} viewBox="0 0 24 24"><Path d="M4 20 L7 13 L15 5 L19 9 L11 17 Z M15 5 L19 9" fill="none" stroke={M.card} strokeWidth={1.6} strokeLinejoin="round" /><Path d="M10.7 14.5 a1.2 1.2 0 1 1 -2.4 0 a1.2 1.2 0 1 1 2.4 0" fill={M.card} /></Svg>
@@ -831,32 +863,32 @@ function RoutePage({ plan, her, M, ph, walkKm, onOpen, editing, setEditing, onRu
       </DepthKids>
       {band ? <PlanBand plan={plan} M={M} onRun={onRun} err={errs.band} setErr={(v) => setRowErr("band", v)} onDirty={(on) => markDirty("band", on)} /> : null}
       <Svg style={{ position: "absolute", left: 0, top: 0 }} width={60} height={H} pointerEvents="none">
-        {rows > 1 ? <RoutePathA d={`M36 ${top + 18} V${top + (rows - 1) * RT_ROW + 18}`} stroke={M.land} strokeWidth={6.5} strokeLinecap="round" animatedProps={landAnimatedProps} /> : null}
+        {rows > 1 ? <RoutePathA d={`M36 ${top + 18} V${top + (rows - 1) * rowH + 18}`} stroke={M.land} strokeWidth={6.5} strokeLinecap="round" animatedProps={landAnimatedProps} /> : null}
         {rows > 1 ? (
-          <RoutePathA d={`M36 ${top + 18} V${top + (rows - 1) * RT_ROW + 18}`} stroke={M.route} strokeWidth={2.5} strokeLinecap="round" animatedProps={spineAnimatedProps} />
+          <RoutePathA d={`M36 ${top + 18} V${top + (rows - 1) * rowH + 18}`} stroke={M.route} strokeWidth={2.5} strokeLinecap="round" animatedProps={spineAnimatedProps} />
         ) : null}
-        {ed && rows < MAX_STOPS ? <Path d={`M36 ${top + (rows - 1) * RT_ROW + 30} V${addY + 10}`} stroke={M.route} strokeWidth={1} strokeLinecap="round" opacity={0.3} /> : null}
+        {ed && rows < MAX_STOPS ? <Path d={`M36 ${top + (rows - 1) * rowH + 30} V${addY + 10}`} stroke={M.route} strokeWidth={1} strokeLinecap="round" opacity={0.3} /> : null}
       </Svg>
       {/* 翻页远近:每一站一层(编辑态不包——地点候选纸条要跨行压在上面) */}
       {((rowsEl: React.ReactNode) => (ed ? rowsEl : <DepthKids>{rowsEl}</DepthKids>))(plan.stops.map((s, i) => {
-        const y = top + i * RT_ROW, r = [-3, 2.5, -2, 3, -2.5, 2][i % 6], k = `s${s.stop_id}`;
+        const y = top + i * rowH, r = [-3, 2.5, -2, 3, -2.5, 2][i % 6], k = `s${s.stop_id}`;
         return (
-          <RowReveal key={s.stop_id} scrollY={scrollY} ph={ph} top={top} i={i} totalLen={routeLen}>
+          <RowReveal key={s.stop_id} scrollY={scrollY} ph={ph} top={top} i={i} totalLen={routeLen} rowH={rowH}>
             {(stampStyle, slideStyle, textStyle) => (
-              <View style={{ position: "absolute", left: 0, right: 0, top: y, height: RT_ROW, zIndex: searchAt === k ? 5 : 1 }}>
+              <View style={{ position: "absolute", left: 0, right: 0, top: y, height: rowH, zIndex: searchAt === k ? 5 : 1 }}>
                 <RtStamp n={i + 1} M={M} armed={armed === k} reveal={ed ? undefined : stampStyle} onPress={ed ? () => arm(k, () => { setRowErr(k, null); onRun([removeOp(s.stop_id)]).catch((e) => setRowErr(k, errText(e))); }) : undefined} />
                 {ed ? (
-                  <EditStop s={s} M={M} search={search} searching={searchAt === k} onRun={onRun} err={errs[k]} kindEditable={kindEditableOf(s, plan)}
+                  <EditStop s={s} M={M} search={search} searching={searchAt === k} onRun={onRun} err={errs[k]} kindEditable={kindEditableOf(s, plan)} onColLayout={onCol(k, kindEditableOf(s, plan) ? 2 + 23 : 2)}
                     photoErr={errs[`p${s.stop_id}`]} onPhotoRetry={() => uploadPending(s.stop_id)}
                     seed={seeds[s.stop_id]} onDirty={(on) => markDirty(k, on)}
                     onSearchFocus={(on) => searchFocus(k, on)} />
                 ) : (
-                  <Animated.View style={[{ position: "absolute", left: 62, top: 2, width: 128 }, textStyle]}>
+                  <Animated.View testID={`route-col-${s.stop_id}`} onLayout={onCol(k, 2)} style={[{ position: "absolute", left: 62, top: 2, width: 128 }, textStyle]}>
                     <Text style={[{ fontFamily: FF.pf7, fontSize: 7, letterSpacing: 1.5, color: M.title }, skipDim(s)]}>{kindLine(s)}</Text>
                     {s.skipped ? <Text numberOfLines={2} style={{ marginTop: 2, fontFamily: FF.serif5, fontSize: 9.5, lineHeight: 13, color: M.title }}>{`跳过了${s.skip_reason ? `：${s.skip_reason}` : ""}`}</Text> : null}
                     {/* 跳过的站:时间、站名、线索一起变淡(同当天页 0.45);「跳过了：原因」那行不淡 */}
                     <Text testID={s.skipped ? `route-skipped-time-${s.stop_id}` : undefined} style={[{ marginTop: 3, fontFamily: FF.pf9, fontSize: 27, color: M.ink }, skipDim(s)]}>{s.time}</Text>
-                    <Text numberOfLines={2} style={[{ marginTop: 7, fontFamily: FF.serif7, fontSize: 14.5, lineHeight: 19.5, color: M.ink }, skipDim(s)]}>{placeName(s)}</Text>
+                    <Text numberOfLines={3} style={[{ marginTop: 7, fontFamily: FF.serif7, fontSize: 14.5, lineHeight: 19.5, color: M.ink }, skipDim(s)]}>{placeName(s)}</Text>
                     {s.clue ? <Text style={{ marginTop: 12, paddingLeft: 9, borderLeftWidth: 1.5, borderLeftColor: M.route, fontFamily: ff(s.clue, FF.pfI, FF.serif), fontSize: 12, lineHeight: 19, color: M.ink, opacity: s.skipped ? 0.85 * SKIP_DIM : 0.85 }}>{`“${s.clue}”`}</Text> : null}
                     <HerLine value={s.her_line ?? ""} M={M} editable={false} marginTop={10} />
                   </Animated.View>
@@ -873,7 +905,7 @@ function RoutePage({ plan, her, M, ph, walkKm, onOpen, editing, setEditing, onRu
         );
       }))}
       {ed ? drafts.map((d, j) => (
-        <DraftRow key={d.key} s={d} i={n + j} M={M} top={top} armed={armed === d.key} searching={searchAt === d.key} search={search} err={errs[d.key]}
+        <DraftRow key={d.key} s={d} i={n + j} M={M} top={top} rowH={rowH} onColLayout={onCol(d.key, 2 + 23)} armed={armed === d.key} searching={searchAt === d.key} search={search} err={errs[d.key]}
           onStamp={() => arm(d.key, () => { setDrafts((ds) => ds.filter((x) => x.key !== d.key)); setRowErr(d.key, null); })}
           onPatch={(part) => { patchDraft(d.key, part); if (part.kind) tryAdd(d.key); }}
           onTitleCommit={() => tryAdd(d.key)} onRetry={() => tryAdd(d.key)}
@@ -1019,7 +1051,8 @@ function PlanBand({ plan, M, onRun, err, setErr, onDirty }: {
 /** 编辑态的一站:种类小字照旧;时间、地名下出细线可改(地名能搜);他的线索原样不可点;下面是她那一句。
  *  时间 / 地点(地名+地址+坐标)/ 一句话 / 类型 各一份草稿;seed=补的站在途期间她写的,挂上就补交;
  * 被拒或超时=草稿留着 + 原话,点那一行重试;没存上的都算「没存上」,离开一律拦 */
-function EditStop({ s, M, search, searching, onRun, onSearchFocus, err, seed, onDirty, photoErr, onPhotoRetry, kindEditable }: {
+function EditStop({ s, M, search, searching, onRun, onSearchFocus, err, seed, onDirty, photoErr, onPhotoRetry, kindEditable, onColLayout }: {
+  /** 左栏量高度(路线页按最高一站定行距) */ onColLayout?: (e: LayoutChangeEvent) => void;
   s: Stop; M: MapPal; search: ReturnType<typeof usePlaceSearch>; searching: boolean; onRun: (ops: HerOp[]) => Promise<Plan>; onSearchFocus: (on: boolean) => void;
   /** 这一站整站的报错(删站被拒) */ err?: string; seed?: Seed; onDirty: (on: boolean) => void;
   /** 补的站照片没传上:原话 + 点一下重传 */ photoErr?: string; onPhotoRetry: () => void;
@@ -1077,7 +1110,7 @@ function EditStop({ s, M, search, searching, onRun, onSearchFocus, err, seed, on
             onPick={(k, sub) => { setPicking(false); kind.set({ kind: k, subtype: k === "moment" ? null : sub }); setTimeout(kind.commit, 0); }} />
         </>
       ) : null}
-      <View style={{ position: "absolute", left: 62, top: kindEditable ? 2 + 23 : 2, width: 128 }}>
+      <View onLayout={onColLayout} style={{ position: "absolute", left: 62, top: kindEditable ? 2 + 23 : 2, width: 128 }}>
         {kindEditable ? null : <Text style={{ fontFamily: FF.pf7, fontSize: 7, letterSpacing: 1.5, color: M.title }}>{kindLine(s)}</Text>}
         <View style={{ marginTop: 3, alignSelf: "flex-start", borderBottomWidth: 0.6, borderBottomColor: M.ink, paddingBottom: 1 }}>
           <MaskInput value={time.value} template="00:00" example={HINT.time} caret={M.route} testID={`edit-time-${s.stop_id}`}
@@ -1115,8 +1148,29 @@ function EditStop({ s, M, search, searching, onRun, onSearchFocus, err, seed, on
 // ── 契约书 ──────────────────────────────────────────────────────────────────────────
 /** The quote's line height for a Chinese line (glyph body of a 44 CJK serif fits) */
 export const QUOTE_ZH_LH = 56;
-function Contract({ plan, P, done, onPress }: { plan: Plan; P: Skin; done: boolean; onPress: () => void }) {
+/** 放不下的长词(网址、很长的英文词)就地折开,不把同一行的别的东西挤走(网页:overflow-wrap anywhere) */
+const BREAK_ANYWHERE = (Platform.OS === "web" ? { overflowWrap: "anywhere" } : {}) as TextStyle;
+/** 契约书页那一句话的字号:短的照旧 44;长了(中文一字算 1、其余算 0.5,超过 14)按比例变小,最小 26——
+ *  原来一律 44,三段的就压进契约纸,英文长句糊满整张纸。纯函数,有单测 */
+export function quoteSize(q: string[]): number {
+  const L = q.reduce((n, t) => n + [...t].reduce((m, ch) => m + (hasCJK(ch) ? 1 : 0.5), 0), 0);
+  return L <= 14 ? 44 : Math.max(26, Math.round(44 * Math.sqrt(14 / L)));
+}
+/** 契约书页的纸:跟在那一句话下面(至少原来的 226);签名在条款下面(条款按量出来的真高,至少原来的 322);
+ *  纸至少原来的 580 高,签名下面留够按印的位置;页高=纸脚 + 44(原来 850)。纯函数,有单测 */
+export function contractLayout(quoteBottom: number, listH: number): { paperTop: number; sigTop: number; paperH: number; need: number } {
+  const paperTop = Math.max(226, Math.ceil(quoteBottom + 18));
+  const sigTop = Math.max(322, Math.ceil(200 + listH + 18));
+  const paperH = Math.max(580, sigTop + 70 + 60);
+  return { paperTop, sigTop, paperH, need: Math.max(CONTRACT_H, paperTop + paperH + 44) };
+}
+function Contract({ plan, P, done, onPress, onNeed }: { plan: Plan; P: Skin; done: boolean; onPress: () => void; onNeed?: (h: number) => void }) {
   const q = quoteParts(plan.quote);
+  const qs = quoteSize(q);
+  const [quoteH, setQuoteH] = useState<number | null>(null);
+  const [listH, setListH] = useState(0);
+  const lay = contractLayout(96 + (quoteH ?? q.length * qs * 1.27), listH);
+  useEffect(() => { onNeed?.(lay.need); }, [lay.need]); // eslint-disable-line react-hooks/exhaustive-deps
   const at = plan.stops[0]?.arrive_at;
   const eff = typeof at === "number" ? (() => { const d = new Date((at + tzOffset(at)) * 1000); return `${d.getUTCFullYear()}.${String(d.getUTCMonth() + 1).padStart(2, "0")}.${String(d.getUTCDate()).padStart(2, "0")} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; })() : dateParts(plan.date).long;
   const fp = useSharedValue(done ? 1 : 0);
@@ -1127,8 +1181,8 @@ function Contract({ plan, P, done, onPress }: { plan: Plan; P: Skin; done: boole
     <View style={{ flex: 1, backgroundColor: P.bg }}>
       <DepthKids>
       <VCap left={20} bottom={470} len={400} style={{ fontFamily: FF.pf7, fontSize: 7, letterSpacing: 2.8, color: P.deep, opacity: 0.85 }}>{`TERMS OF A GOOD DAY  ·  NO. ${paperNo(plan)}`}</VCap>
-      <View testID="contract-paper" style={{ position: "absolute", left: 40, top: 226, width: 330, height: 580, transform: [{ rotate: "-3deg" }], zIndex: 2 }}>
-        <Paper w={330} h={580} d={deckle(330, 580, 1.8, 4)} fill={P.paper} sh={P.sh} texture={0.6} />
+      <View testID="contract-paper" style={{ position: "absolute", left: 40, top: lay.paperTop, width: 330, height: lay.paperH, transform: [{ rotate: "-3deg" }], zIndex: 2 }}>
+        <Paper w={330} h={lay.paperH} d={deckle(330, lay.paperH, 1.8, 4)} fill={P.paper} sh={P.sh} texture={0.6} />
         <View style={{ position: "absolute", left: 10, top: 10, right: 10, bottom: 10, borderWidth: 1.1, borderColor: P.deep }} />
         <View style={{ position: "absolute", left: 13, top: 13, right: 13, bottom: 13, borderWidth: 0.5, borderColor: P.deep }} />
         <Text style={{ position: "absolute", left: 0, right: 0, top: 30, textAlign: "center", fontFamily: FF.pf7, fontSize: 7, letterSpacing: 2.1, color: P.ink }}>{`NO. ${paperNo(plan)} · BETWEEN THE TWO OF US`}</Text>
@@ -1142,29 +1196,31 @@ function Contract({ plan, P, done, onPress }: { plan: Plan; P: Skin; done: boole
             </View>
           ))}
         </View>
-        <View style={{ position: "absolute", left: 34, right: 34, top: 200 }}>
+        <View testID="contract-terms" style={{ position: "absolute", left: 34, right: 34, top: 200 }} onLayout={(e) => { const v = Math.ceil(e.nativeEvent.layout.height); setListH((o) => (o === v ? o : v)); }}>
           {(plan.contract ?? []).map((t, j) => (
             <View key={j} style={{ flexDirection: "row", marginBottom: 7 }}>
-              <Text style={{ width: 48, fontFamily: FF.serif7, fontSize: 10.5, lineHeight: 17, color: P.deep }}>{`第${"一二三四五"[j]}条`}</Text>
-              <Text style={{ flex: 1, fontFamily: FF.serif5, fontSize: 10.5, lineHeight: 17, color: P.ink }}>{t}</Text>
+              {/* 「第几条」不让条款挤窄(长英文词 / 网址曾把它挤成竖排三个字);条款里放不下的长词就地折开 */}
+              <Text style={{ width: 48, flexShrink: 0, fontFamily: FF.serif7, fontSize: 10.5, lineHeight: 17, color: P.deep }}>{`第${"一二三四五"[j]}条`}</Text>
+              <Text style={[{ flex: 1, minWidth: 0, fontFamily: FF.serif5, fontSize: 10.5, lineHeight: 17, color: P.ink }, BREAK_ANYWHERE]}>{t}</Text>
             </View>
           ))}
         </View>
-        <View style={{ position: "absolute", left: 34, top: 322 + Math.max(0, (plan.contract?.length ?? 0) - 3) * 24, width: 140 }}>
+        <View style={{ position: "absolute", left: 34, top: lay.sigTop, width: 140 }}>
           <Text style={{ marginLeft: 6, fontFamily: FF.script, paddingRight: 8, fontSize: 36, color: P.ink, transform: [{ rotate: "-6deg" }] }}>{himEn()}</Text>
           <Text style={{ borderTopWidth: 0.8, borderTopColor: P.ink, marginTop: 2, paddingTop: 4, fontFamily: FF.serif5, fontSize: 8.5, letterSpacing: 2.5, color: P.ink }}>甲方 · 签字</Text>
         </View>
-        <Pressable onPress={done ? undefined : onPress} style={{ position: "absolute", left: 212, top: 310 + Math.max(0, (plan.contract?.length ?? 0) - 3) * 24, width: 70, height: 70, borderRadius: 35, borderWidth: 0.8, borderStyle: "dashed", borderColor: P.ink, alignItems: "center", justifyContent: "center" }} accessibilityLabel="按指印">
+        <Pressable onPress={done ? undefined : onPress} style={{ position: "absolute", left: 212, top: lay.sigTop - 12, width: 70, height: 70, borderRadius: 35, borderWidth: 0.8, borderStyle: "dashed", borderColor: P.ink, alignItems: "center", justifyContent: "center" }} accessibilityLabel="按指印">
           <Animated.Text style={[{ fontFamily: FF.serif5, fontSize: 9, lineHeight: 13.5, letterSpacing: 1.8, textAlign: "center", color: P.ink }, lab]}>{"乙方\n按印"}</Animated.Text>
           <Animated.View style={[{ position: "absolute", left: 6, top: -2 }, fpSt]} pointerEvents="none"><SvgXml xml={fingerprintXml(P.deep)} width={58} height={70} /></Animated.View>
         </Pressable>
       </View>
-      <View style={{ position: "absolute", left: 26, top: 96, width: 350, zIndex: 3 }} pointerEvents="none">
+      <View testID="contract-quote" style={{ position: "absolute", left: 26, top: 96, width: 350, zIndex: 3 }} pointerEvents="none" onLayout={(e) => { const v = Math.ceil(e.nativeEvent.layout.height); setQuoteH((o) => (o === v ? o : v)); }}>
         {q.map((t, j) => {
           // a Chinese line at line height 45 is shorter than its glyphs: iOS cut their tops. Chinese at 56, moved up half
           // the difference (the glyphs stay where they were). As the home app
           const zh = hasCJK(t);
-          return <Text key={j} style={{ paddingLeft: [0, 40, 150][j] ?? 0, fontFamily: ff(t, FF.script, FF.serif5), fontSize: 44, lineHeight: zh ? QUOTE_ZH_LH : 45, marginTop: zh && j === 0 ? -(QUOTE_ZH_LH - 45) / 2 : 0, color: P.deep }}>{`${t}${j < q.length - 1 ? "," : ""}`}</Text>;
+          const lh = (zh ? QUOTE_ZH_LH : 45) * qs / 44;
+          return <Text key={j} style={[{ paddingLeft: ([0, 40, 150][j] ?? 0) * qs / 44, fontFamily: ff(t, FF.script, FF.serif5), fontSize: qs, lineHeight: lh, marginTop: zh && j === 0 ? -(lh - 45 * qs / 44) / 2 : 0, color: P.deep }, BREAK_ANYWHERE]}>{`${t}${j < q.length - 1 ? "," : ""}`}</Text>;
         })}
       </View>
       </DepthKids>
@@ -1336,7 +1392,10 @@ function PhotoPop({ P, plan, i, ph, onClose }: { P: Skin; plan: Plan; i: number;
                 </>
               ) : null}
             </View>
-            <Animated.Text numberOfLines={1} style={[{ marginTop: 12, textAlign: "center", fontFamily: ff(caption, FF.script, FF.serif5), fontSize: 23, color: P.ink }, capSt]}>{caption}</Animated.Text>
+            {/* 底下那行(她写的小字,没写=地名):长了自动缩字,短的照旧 23 号 */}
+            <Animated.View style={[{ alignSelf: "stretch", marginTop: 12 }, capSt]}>
+              <FitText testID="photo-pop-caption" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ textAlign: "center", fontFamily: ff(caption, FF.script, FF.serif5), paddingHorizontal: 4, fontSize: 23, color: P.ink }}>{caption}</FitText>
+            </Animated.View>
           </Animated.View>
         ) : (
           <Animated.View style={[{ position: "absolute", left: 65, top: 300, width: 260, paddingVertical: 26, paddingHorizontal: 20, alignItems: "center", backgroundColor: P.paper, shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 18, shadowOffset: { width: 0, height: 20 } }, box]}>

@@ -147,6 +147,8 @@ docker run -d --name ephemera-date -p 8791:8791 -v ephemera-data:/data \
 - [docs/SECRECY.md](docs/SECRECY.md)：遮思考的规则与网关接法
 - [docs/MEMORY.md](docs/MEMORY.md)：事件卡规则与记忆 JSON 格式
 - [examples/](examples/)：SwiftUI 宿主示例、聊天里的约会卡参考
+- [CHANGELOG.md](CHANGELOG.md)：每一版改了什么
+- [THANKS.md](THANKS.md)：给我们反馈过问题的人
 
 ## 反馈
 

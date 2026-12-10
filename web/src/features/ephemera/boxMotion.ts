@@ -38,6 +38,15 @@ export function depthShift(off: number, depth: number, pageW = 390): { dx: numbe
 
 // ── 路线页:往下划,路线画到哪站哪站才亮(archView 路线页 upd()) ───────────────────────────
 export const RT_ROW = 214;
+/** 每站左栏(时间/地名/线索/她那一句)底边到下一站的空隙(原型里一站最常见的字量在 214 里留出的那段) */
+export const RT_GAP = 36;
+/** 路线页每站的行距:量出来的各站左栏底边(相对这一站顶)+ 空隙,取最高那一站,全页统一;不低于原型的 RT_ROW
+ * (右边卡套 168 高要放得下)。字少时还是 214,字多的那一站把整页行距一起撑开,不再压到下一站的时间上 */
+export function routeRowH(colBottoms: readonly number[], min = RT_ROW): number {
+  let h = min;
+  for (const b of colBottoms) if (b > 0) h = Math.max(h, Math.ceil(b) + RT_GAP);
+  return h;
+}
 /** 原型:`drawn = clamp(st + 780*.62 - y0, 0, L)`;780=原型舞台可见高,这里用真实视口高 vh 代入 */
 export function routeDrawn(scrollY: number, vh: number, y0: number, totalLen: number): number {
   "worklet";

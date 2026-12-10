@@ -1,6 +1,6 @@
 // Ephemera ⑦ 准备清单(原型 prepCard):信封不用拆就能看。他写四类——提前准备 / 穿什么 / 带什么 / 天气。
 // 点一条画上勾(勾记在引擎,换手机也在);全部勾完,一张贴纸贴上来封好清单。约会结束后收进纪念盒平铺页(只读)。
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { calm } from "./calm";
@@ -15,35 +15,40 @@ import { FF, rgba, type Skin } from "./theme";
 const APath = Animated.createAnimatedComponent(Path);
 export const PREP_W = 338;
 
+const PREP_TOP = 116, PREP_FOOT = 96, PREP_MIN = 600;
+/** 估算高度(每条按一行算):第一帧用它,排完以后换成量出来的真高度(中文长条目会换行) */
 export function prepHeight(plan: Plan): number {
-  let y = 116;
+  let y = PREP_TOP;
   for (const g of prepGroups(plan.prep)) {
     y += 12 + g.items.reduce((h, it) => h + (!isCheckable(it) ? 24 : it.detail ? 47 : 32), 0) + 12;
   }
-  return Math.max(600, y + 96);
+  return Math.max(PREP_MIN, y + PREP_FOOT);
 }
+/** 量出来的清单区高度 → 整张纸高(未缩放的 1 倍尺寸) */
+export const prepHeightFor = (listH: number) => Math.max(PREP_MIN, Math.ceil(PREP_TOP + listH + PREP_FOOT));
 
-/** k=按多大画(纪念盒平铺页 0.5、拿起来看 0.95):直接按这个尺寸排字,不整张缩放——缩放会让字发糊 */
-export function PrepCard({ plan, her, P, live, onToggle, k = 1 }: { plan: Plan; her: HerState | null; P: Skin; live: boolean; onToggle?: (key: string, on: boolean) => void; k?: number }) {
+/** k=按多大画(纪念盒平铺页 0.5、拿起来看 0.95):直接按这个尺寸排字,不整张缩放——缩放会让字发糊。
+ * 各组顺着往下排(长条目换行就把下面推开),排完量出真高度定纸长;onHeight 把纸高(1 倍尺寸)告诉外面(平铺页要跟着铺纸底) */
+export function PrepCard({ plan, her, P, live, onToggle, k = 1, onHeight }: { plan: Plan; her: HerState | null; P: Skin; live: boolean; onToggle?: (key: string, on: boolean) => void; k?: number; onHeight?: (h: number) => void }) {
   const u = (n: number) => n * k;
-  const W = u(PREP_W), H = u(prepHeight(plan));
+  const [listH, setListH] = useState<number | null>(null);
+  const h1 = listH == null ? prepHeight(plan) : prepHeightFor(listH / k);
+  useEffect(() => { onHeight?.(h1); }, [h1]); // eslint-disable-line react-hooks/exhaustive-deps
+  const W = u(PREP_W), H = u(h1);
   const keys = plan.prep.filter(isCheckable).map(prepMarkKey);
   // 收进纪念盒以后(live=false)清单是封好的样子:全勾 + 封标(原型 prepCard(a, false))
   const done = (k: string) => !live || !!her?.marks[k];
   const sealed = keys.length > 0 && keys.every(done);
-  let y = u(116);
   const rows = prepGroups(plan.prep).map((g) => {
-    const top = y;
-    y += u(12 + g.items.reduce((h, it) => h + (!isCheckable(it) ? 24 : it.detail ? 47 : 32), 0) + 12);
     return (
-      <View key={g.key} style={{ position: "absolute", left: u(34), right: u(34), top, borderTopWidth: 0.8, borderTopColor: rgba(P.sh, 0.3), paddingTop: u(12), flexDirection: "row" }}>
+      <View key={g.key} style={{ borderTopWidth: 0.8, borderTopColor: rgba(P.sh, 0.3), paddingTop: u(12), paddingBottom: u(12), flexDirection: "row" }}>
         <View style={{ width: u(78) }}>
           <Text style={{ fontFamily: FF.pf7, fontSize: u(7.5), letterSpacing: u(2), color: P.deep }}>{g.en.toUpperCase()}</Text>
           <Text style={{ marginTop: u(4), fontFamily: FF.serif5, fontSize: u(9.5), letterSpacing: u(1.9), color: P.ink, opacity: 0.7 }}>{g.zh}</Text>
         </View>
         <View style={{ flex: 1 }}>
           {g.items.map((it) => {
-            if (!isCheckable(it)) return <Text key={it.text} style={{ fontFamily: FF.serif5, fontSize: u(14), letterSpacing: u(0.8), color: P.ink, height: u(24) }}>{it.text}</Text>;
+            if (!isCheckable(it)) return <Text key={it.text} style={{ fontFamily: FF.serif5, fontSize: u(14), letterSpacing: u(0.8), color: P.ink, minHeight: u(24) }}>{it.text}</Text>;
             const mk = prepMarkKey(it);
             return <Check key={mk} k={k} on={done(mk)} P={P} text={it.text} detail={it.detail} disabled={!live} onPress={() => onToggle?.(mk, !done(mk))} />;
           })}
@@ -58,7 +63,9 @@ export function PrepCard({ plan, her, P, live, onToggle, k = 1 }: { plan: Plan; 
       <View style={{ position: "absolute", left: u(13), top: u(13), right: u(13), bottom: u(13), borderWidth: 0.5, borderColor: P.deep }} pointerEvents="none" />
       <Text style={{ position: "absolute", left: 0, right: 0, top: u(34), textAlign: "center", fontFamily: FF.script, paddingRight: u(8), fontSize: u(34), color: P.deep }}>Before the date</Text>
       <Text style={{ position: "absolute", left: 0, right: 0, top: u(82), textAlign: "center", fontFamily: FF.serif7, fontSize: u(7.5), letterSpacing: u(2.2), color: P.ink }}>{`NO. ${paperNo(plan)} · 准备清单`}</Text>
-      {rows}
+      <View testID="prep-list" style={{ position: "absolute", left: u(34), right: u(34), top: u(PREP_TOP) }} onLayout={(e) => { const v = Math.round(e.nativeEvent.layout.height); setListH((o) => (o === v ? o : v)); }}>
+        {rows}
+      </View>
       <Text style={{ position: "absolute", left: 0, right: 0, bottom: u(34), textAlign: "center", fontFamily: FF.serif5, fontSize: u(11), letterSpacing: u(2.6), color: P.ink, opacity: 0.6 }}>
         {sealed || !live ? "准备好了" : ""}
       </Text>

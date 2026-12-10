@@ -13,6 +13,14 @@ import { FF, rgba, type Skin } from "./theme";
 
 export const LATE_W = 330, LATE_H = 560;
 
+/** 抬头(44 起)长了往下推正文:正文至少在 230(小样),抬头底下留 24;正文长了推表格(至少 340),纸跟着加高。
+ *  全部按 1 倍尺寸算,调用方乘 f。headH/bodyH=量出来的高(1 倍;没量=0)。纯函数,测过(longwords-tickets) */
+export function lateLayout(headH: number, bodyH: number) {
+  const bodyTop = Math.max(230, Math.ceil(44 + headH + 24));
+  const rowsTop = Math.max(340, Math.ceil(bodyTop + bodyH + 20));
+  return { bodyTop, rowsTop, h: Math.max(LATE_H, rowsTop + 3 * 34 + 150) };
+}
+
 export function LateInvite({ plan, P, posted, to, f = 1 }: { plan: Plan; P: Skin; posted: string | null; to: string; f?: number }) {
   // f=整张按比例缩(平铺页那张);直接按 f 排字号与位置,不用 transform scale(缩放变换会把字和纸纹按位图缩,发糊)
   const W = LATE_W * f;
@@ -20,10 +28,12 @@ export function LateInvite({ plan, P, posted, to, f = 1 }: { plan: Plan; P: Skin
   // 中文名单行(两侧各让 36):放不下缩,到 11 截短「⋯」(都随 f 等比)
   const zhL = titleZh(plan) ? fitZh(titleZh(plan)!, 13.75 * f, 11 * f, 0.35, W - 72 * f) : null;
   const rows: Array<[string, string]> = [["Time", s0?.time ? `${s0.time} 〜` : "—"], ["Meet", s0 ? placeName(s0) : "—"], ["Stops", `${plan.stops.length} 站`]];
-  // 正文长了往下推:表格起点至少在 340(小样),纸跟着加高,邮戳永远压在底边
+  // 抬头(英文名折几行都行)长了推正文,正文长了推表格,纸跟着加高,邮戳永远压在底边
+  const [headH, setHeadH] = useState(0);
   const [bodyH, setBodyH] = useState(0);
-  const rowsTop = Math.max(340 * f, 230 * f + bodyH + 20 * f);
-  const H = Math.max(LATE_H * f, rowsTop + (3 * 34 + 150) * f);
+  const L = lateLayout(headH / f, bodyH / f);
+  const rowsTop = L.rowsTop * f;
+  const H = L.h * f;
   const st = 78 * f;
   return (
     <View style={{ width: W, height: H }}>
@@ -31,15 +41,15 @@ export function LateInvite({ plan, P, posted, to, f = 1 }: { plan: Plan; P: Skin
       <View style={{ position: "absolute", left: 10 * f, top: 10 * f, right: 10 * f, bottom: 10 * f, borderWidth: 1.1, borderColor: P.deep }} />
       <View style={{ position: "absolute", left: 13 * f, top: 13 * f, right: 13 * f, bottom: 13 * f, borderWidth: 0.5, borderColor: P.deep }} />
       <Art name="florals" color={P.deep} style={{ right: 14 * f, top: 14 * f, width: 76 * f, height: 76 * f, opacity: 0.4, transform: [{ scaleX: -1 }] }} />
-      <View style={{ position: "absolute", left: 0, right: 0, top: 44 * f, alignItems: "center" }}>
+      <View testID="late-head" onLayout={(e) => setHeadH(e.nativeEvent.layout.height)} style={{ position: "absolute", left: 0, right: 0, top: 44 * f, alignItems: "center" }}>
         <Text style={{ fontFamily: FF.script, paddingRight: 8 * f, fontSize: 30 * f, lineHeight: 34 * f, color: P.deep }}>You were invited</Text>
         <Text style={{ marginTop: 6 * f, fontFamily: FF.pf7, fontSize: 6.5 * f, letterSpacing: 2.08 * f, color: P.ink }}>A LATE INVITATION · SENT AFTER THE DAY</Text>
-        <Text style={{ marginTop: 18 * f, textAlign: "center", fontFamily: FF.pf9, fontSize: 30 * f, lineHeight: 32 * f, letterSpacing: 0.9 * f, color: P.deep }}>{titleOne(plan).toUpperCase()}</Text>
+        <Text style={{ marginTop: 18 * f, maxWidth: W - 60 * f, textAlign: "center", fontFamily: FF.pf9, fontSize: 30 * f, lineHeight: 32 * f, letterSpacing: 0.9 * f, color: P.deep }}>{titleOne(plan).toUpperCase()}</Text>
         {/* 中文名小字(迷你请柬 24→11,这张 30→13.75,字距 .35em) */}
         {zhL ? <Text testID="late-zh" numberOfLines={1} style={{ marginTop: 6 * f, marginLeft: zhL.size * 0.35, maxWidth: (W - 72 * f), fontFamily: FF.serif5, fontSize: zhL.size, lineHeight: 18 * f, letterSpacing: zhL.size * 0.35, color: P.deep }}>{zhL.text}</Text> : null}
         <Text style={{ marginTop: 14 * f, fontFamily: FF.pf7, fontSize: 18 * f, color: P.ink }}>{dateParts(plan.date).long}</Text>
       </View>
-      <Text onLayout={(e) => setBodyH(e.nativeEvent.layout.height)} style={{ position: "absolute", left: 36 * f, right: 36 * f, top: 230 * f, fontFamily: FF.serif5, fontSize: 12 * f, lineHeight: 22.8 * f, color: P.ink, opacity: 0.6 }}>{plan.invite ?? ""}</Text>
+      <Text testID="late-body" onLayout={(e) => setBodyH(e.nativeEvent.layout.height)} style={{ position: "absolute", left: 36 * f, right: 36 * f, top: L.bodyTop * f, fontFamily: FF.serif5, fontSize: 12 * f, lineHeight: 22.8 * f, color: P.ink, opacity: 0.6 }}>{plan.invite ?? ""}</Text>
       <View style={{ position: "absolute", left: 30 * f, right: 30 * f, top: rowsTop }}>
         {rows.map(([k, v]) => (
           <View key={k} style={{ flexDirection: "row", borderTopWidth: 0.6, borderTopColor: rgba(P.sh, 0.3), paddingVertical: 8 * f }}>

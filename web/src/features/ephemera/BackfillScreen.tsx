@@ -5,7 +5,7 @@
 // 防重发:client_id 本页面会话固定一个;报错原样显示。请柬/契约书/小卡这里不出现(默认请他写)。
 import { type Href, useRouter } from "../../nav/router";
 import { useEffect, useRef, useState } from "react";
-import { Image, Keyboard, Pressable, Text, View } from "react-native";
+import { Image, Keyboard, Pressable, Text, View, type LayoutChangeEvent } from "react-native";
 import { AbsKeyboardScroll } from "../../components/AbsKeyboardScroll";
 import Svg, { Path } from "react-native-svg";
 import { type EphemeraError, ephemeraApi, type Plan, type Stop } from "../../lib/ephemeraApi";
@@ -14,7 +14,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getDraftPhoto, putDraftPhoto, deleteDraftPhotos, clearDraftPhotos } from "../../lib/draftPhotos";
 import { blobOf, rememberBlob } from "../../lib/pickedBlobs";
 import { applyHit, BACKFILL_DRAFT_KEY, PHOTO_LOST_TEXT, restoreDraftPhotos, blankStop, pickKind, buildBackfill, CJK_TITLE_EN, draftHasContent, enNameError, type Draft, type DraftStop, MAX_STOPS, maskParts, newClientId, newDraft, parseSavedBackfill, type SavedBackfill, stopsLabel } from "./backfill";
-import { CaretInput, FieldHint, HerLine, HINT, KindChip, KindPicker, RowErr, MaskInput, PlaceSlips, placeKbGap, RtStamp, SearchKey, SpineBand, usePlaceSearch } from "./BackfillParts";
+import { CaretInput, FieldHint, HerLine, HINT, KindChip, KindPicker, RowErr, MaskInput, PlaceSlips, placeKbGap, RtStamp, SearchKey, SpineBand, usePlaceSearch, useRowHeights } from "./BackfillParts";
 import { paperOf } from "./format";
 import { PhotoFlow } from "./PhotoFlow";
 import { pickMany, Polaroid } from "./Keepsakes";
@@ -118,6 +118,8 @@ export function EphemeraBackfillScreen() {
   };
   const search = usePlaceSearch();
   const n = draft.stops.length;
+  // 行距=量出来的最高一站(同纪念盒路线页)
+  const { rowH, onCol } = useRowHeights(draft.stops.map((s) => s.key), BF_RT);
 
   const patch = (key: string, p: Partial<DraftStop>) => setDraft((d) => ({ ...d, stops: d.stops.map((s) => (s.key === key ? { ...s, ...p } : s)) }));
   const tapStamp = (key: string) => {
@@ -193,7 +195,7 @@ export function EphemeraBackfillScreen() {
     }
   };
 
-  const dayY = BF_TOP + n * BF_RT + (n < MAX_STOPS ? 60 : 20);
+  const dayY = BF_TOP + n * rowH + (n < MAX_STOPS ? 60 : 20);
   const day = draft.dayPhotos ?? [];
   const dayH = dayPhotosHeight(day.length + (kept ? 0 : 1));
   const H = dayY + dayH + 30 + 200;
@@ -221,7 +223,7 @@ export function EphemeraBackfillScreen() {
     setDraft((d) => ({ ...d, dayPhotos: (d.dayPhotos ?? []).filter((x) => x.clientId !== cid) }));
     void deleteDraftPhotos([cid]);
   };
-  const thick = BF_TOP + (n - 1) * BF_RT + 18;
+  const thick = BF_TOP + (n - 1) * rowH + 18;
   return (
     <Stage P={P} bg={M.page} overlay={
       <>
@@ -264,17 +266,17 @@ export function EphemeraBackfillScreen() {
             onName={(name) => setDraft((d) => ({ ...d, name }))} onNameZh={(nameZh) => setDraft((d) => ({ ...d, nameZh }))}
             onColor={(color) => setDraft((d) => ({ ...d, color }))} />
           </View>
-          <Svg style={{ position: "absolute", left: 0, top: 0 }} width={60} height={BF_TOP + (n + 1) * BF_RT} pointerEvents="none">
+          <Svg style={{ position: "absolute", left: 0, top: 0 }} width={60} height={BF_TOP + (n + 1) * rowH} pointerEvents="none">
             {n > 1 ? <Path d={`M36 ${BF_TOP + 18} V${thick}`} stroke={M.land} strokeWidth={6.5} strokeLinecap="round" /> : null}
             {n > 1 ? <Path d={`M36 ${BF_TOP + 18} V${thick}`} stroke={M.route} strokeWidth={2.5} strokeLinecap="round" /> : null}
-            {n < MAX_STOPS ? <Path d={`M36 ${thick + 12} V${BF_TOP + n * BF_RT + 10}`} stroke={M.route} strokeWidth={1} strokeLinecap="round" opacity={0.3} /> : null}
+            {n < MAX_STOPS ? <Path d={`M36 ${thick + 12} V${BF_TOP + n * rowH + 10}`} stroke={M.route} strokeWidth={1} strokeLinecap="round" opacity={0.3} /> : null}
           </Svg>
           {draft.stops.map((s, i) => (
-            <DraftRow key={s.key} s={s} i={i} M={M} armed={armed === s.key} searching={searchAt === s.key} search={search} locked={kept}
+            <DraftRow key={s.key} s={s} i={i} M={M} rowH={rowH} onColLayout={onCol(s.key, 2 + 23)} armed={armed === s.key} searching={searchAt === s.key} search={search} locked={kept}
               onStamp={() => tapStamp(s.key)} onPatch={(p) => patch(s.key, p)} onPhoto={() => { Keyboard.dismiss(); setPhotoAt(i); }}
               onSearchFocus={(on) => searchFocus(s.key, on)} err={lost[s.key] ? PHOTO_LOST_TEXT : null} />
           ))}
-          {n < MAX_STOPS && !kept ? <View style={{ position: "absolute", left: 0, right: 0, top: BF_TOP + n * BF_RT, height: 40 }}><RtStamp n={n + 1} M={M} faint onPress={add} /></View> : null}
+          {n < MAX_STOPS && !kept ? <View style={{ position: "absolute", left: 0, right: 0, top: BF_TOP + n * rowH, height: 40 }}><RtStamp n={n + 1} M={M} faint onPress={add} /></View> : null}
           {/* 这次的照片(小样 backView 末尾):一次可放多张;点一张两下=拿掉;盒子建成后只等它们传完 */}
           <View testID="bf-day" style={{ position: "absolute", left: 22, right: 22, top: dayY, height: dayH, borderTopWidth: 0.8, borderTopColor: M.ink }}>
             <Text style={{ position: "absolute", left: 0, top: 10, fontFamily: FF.pf7, fontSize: 6.5, letterSpacing: 1.6, color: M.title }}>PHOTOS OF THE DAY · 这次的照片</Text>
@@ -346,7 +348,8 @@ export function RouteHead({ M, md, n, no, children }: { M: ReturnType<typeof use
 }
 
 /** 一站(写的时候):类型一排 / 时间 / 地名(搜)/ 她的一句话 / 右侧卡套 */
-export function DraftRow({ s, i, M, armed, searching, search, onStamp, onPatch, onPhoto, onSearchFocus, top = BF_TOP, onTitleCommit, err, locked, onRetry }: {
+export function DraftRow({ s, i, M, armed, searching, search, onStamp, onPatch, onPhoto, onSearchFocus, top = BF_TOP, onTitleCommit, err, locked, onRetry, rowH = BF_RT, onColLayout }: {
+  /** 行距(量出来的最高一站)与左栏量高度回调 */ rowH?: number; onColLayout?: (e: LayoutChangeEvent) => void;
   s: DraftStop; i: number; M: ReturnType<typeof useSkin>["M"]; armed: boolean; searching: boolean; search: ReturnType<typeof usePlaceSearch>;
   onStamp: () => void; onPatch: (p: Partial<DraftStop>) => void; onPhoto: () => void; onSearchFocus: (on: boolean) => void; top?: number;
   onTitleCommit?: (picked: boolean, s: DraftStop) => void;
@@ -358,10 +361,10 @@ export function DraftRow({ s, i, M, armed, searching, search, onStamp, onPatch, 
   const [picking, setPicking] = useState(false);
   const picked = useRef(false); // 选了候选会顺带收键盘(失焦);那次失焦不再按手写的地名再提交一遍——只对当前这个焦点周期有效
   const focused = useRef(false);
-  const y = top + i * BF_RT, r = [-3, 2.5, -2, 3, -2.5, 2][i % 6];
+  const y = top + i * rowH, r = [-3, 2.5, -2, 3, -2.5, 2][i % 6];
   const st = draftAsStop(s, i);
   return (
-    <View style={{ position: "absolute", left: 0, right: 0, top: y, height: BF_RT, zIndex: searching ? 5 : 1 }}>
+    <View style={{ position: "absolute", left: 0, right: 0, top: y, height: rowH, zIndex: searching ? 5 : 1 }}>
       <RtStamp n={i + 1} M={M} armed={armed} onPress={locked ? undefined : onStamp} />
       {/* 当前类别(图标 + 「中文名 · 细类」),可能比文字栏(128)宽、右端压在卡套上:单独一层放在卡套之上,否则 iOS 点不到栏外那截 */}
       <View style={{ position: "absolute", left: 62, top: 2, width: 171, zIndex: 3 }} pointerEvents={locked ? "none" : "box-none"}>
@@ -369,7 +372,7 @@ export function DraftRow({ s, i, M, armed, searching, search, onStamp, onPatch, 
       </View>
       <KindPicker visible={picking} kind={s.kind} subtype={s.subtype ?? null} M={M} onClose={() => setPicking(false)}
         onPick={(k, sub) => { setPicking(false); onPatch(pickKind(s, k, sub)); }} />
-      <View style={{ position: "absolute", left: 62, top: 2 + 23, width: 128 }} pointerEvents={locked ? "none" : "auto"}>
+      <View onLayout={onColLayout} style={{ position: "absolute", left: 62, top: 2 + 23, width: 128 }} pointerEvents={locked ? "none" : "auto"}>
         <View style={{ marginTop: 3 }}>
           <MaskInput value={s.time} onChange={(time) => onPatch({ time })} template="00:00" example={HINT.time} caret={M.route} testID={`bf-time-${i}`}
             style={{ fontFamily: FF.pf9, fontSize: 27, lineHeight: 30, color: M.ink }} />

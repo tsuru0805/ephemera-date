@@ -12,7 +12,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import Svg, { G, Path, Rect, SvgXml } from "react-native-svg";
 import { type EphemeraError, ephemeraApi, type MapData, type Plan, type Stop } from "../../lib/ephemeraApi";
-import { BackKey, Stage } from "./components";
+import { BackKey, FitText, Stage } from "./components";
 import { LoadErr } from "./DayScreen";
 import { addressOf, dateParts, hasPlace, kindOf, legLine, paperNo, placeName, titleOne, walkKmText } from "./format";
 import { kindLine, kindZhLine } from "./kinds";
@@ -232,7 +232,7 @@ function MapBox({ data, plan, st, M }: { data: Full; plan: Plan; st: MapState; M
                 <View style={{ position: "absolute", left: m.ic[0], top: m.ic[1], width: 30, height: 30 }}><SvgXml xml={icon(kindOf(s), M)} width={30} height={30} /></View>
                 <View style={{ position: "absolute", left: m.tx[0], top: m.tx[1], width: m.tx[2] - m.tx[0], alignItems: m.right ? "flex-end" : "flex-start" }}>
                   <Text style={{ fontFamily: FF.pf7, fontSize: 8, letterSpacing: 1.1, color: M.route, textShadowColor: M.land, textShadowRadius: 3 }}>{s.time}</Text>
-                  <Text numberOfLines={1} style={{ fontFamily: ff(placeName(s), FF.pf7I, FF.serif7), fontSize: 12.5, color: M.ink, textShadowColor: M.land, textShadowRadius: 3 }}>{placeName(s)}</Text>
+                  <FitText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ maxWidth: m.tx[2] - m.tx[0], fontFamily: ff(placeName(s), FF.pf7I, FF.serif7), fontSize: 12.5, color: M.ink, textShadowColor: M.land, textShadowRadius: 3 }}>{placeName(s)}</FitText>
                 </View>
               </View>
             );

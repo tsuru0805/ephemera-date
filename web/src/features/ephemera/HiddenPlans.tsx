@@ -11,6 +11,18 @@ import { FF, type Skin } from "./theme";
 const BW = 168, BH = 124;
 const TWINE = ["#B08A6A", "#D2B08E"];
 
+/** 信封上那两行名字排在信封里(原来按整个 168 宽的按钮排,一长就伸出 94 宽的信封):左右各让 18(信封原尺寸);
+ *  挂着「NEW」吊牌时第二行左右再让到吊牌左边(吊牌从信封右边往里 12 挂下来,第二行下沿挨着它),两边一样宽,还是居中。
+ *  返回 [第一行, 第二行] 的 left/width(按钮里的坐标)。纯函数,测过(longwords-tickets) */
+export function envelopeNameBox(tag: boolean): Array<{ left: number; width: number }> {
+  const sc = BH / ENVELOPE.h, ew = ENVELOPE.w * sc, x0 = (BW - ew) / 2, pad = 18 * sc;
+  const line = { left: x0 + pad, width: ew - 2 * pad };
+  if (!tag) return [line, line];
+  const tagLeft = (BW + ew) / 2 - 12 - 2;   // the tag's left edge (turned 6°, it swings ~1.5 further left) and 2 clear
+  const inset = Math.max(pad, x0 + ew - tagLeft);
+  return [line, { left: x0 + inset, width: ew - 2 * inset }];
+}
+
 export function HiddenPlans({ P, top, plan, her, unread, onTelegrams, onPrep }: {
   P: Skin; top: number; plan: Plan | null; her: HerState | null; unread: number; onTelegrams: () => void; onPrep: () => void;
 }) {
@@ -18,6 +30,7 @@ export function HiddenPlans({ P, top, plan, her, unread, onTelegrams, onPrep }: 
   const sc = BH / ENVELOPE.h, ew = ENVELOPE.w * sc;
   const y = top + 42;
   const [t1, t2] = plan ? titleLines(plan) : ["", ""]; // 没有下一次约会:信封上不写名字(不说「You're invited」骗她)
+  const box = envelopeNameBox(!!unread);
   return (
     <>
       <Text style={{ position: "absolute", left: 22, top, fontFamily: FF.pf7, fontSize: 20, color: P.deep }}>Hidden Plans</Text>
@@ -27,13 +40,13 @@ export function HiddenPlans({ P, top, plan, her, unread, onTelegrams, onPrep }: 
         <View style={{ position: "absolute", left: (BW - ew) / 2, top: 0, width: ENVELOPE.w, height: ENVELOPE.h, transform: [{ scale: sc }], transformOrigin: "top left" }}>
           <ClosedEnvelope plan={plan} bare />
         </View>
-        <View style={{ position: "absolute", left: 18 * sc, right: 18 * sc, top: ENVELOPE.tip * 0.3 * sc }} pointerEvents="none">
-          <FitLine style={{ textAlign: "center", fontFamily: FF.script, paddingRight: 3, fontSize: 42 * sc, lineHeight: 37 * sc, color: P.deep }}>{t1}</FitLine>
-          {t2 ? <FitLine style={{ textAlign: "center", fontFamily: FF.script, paddingRight: 3, fontSize: 50 * sc, lineHeight: 37 * sc, color: P.deep }}>{`  ${t2}`}</FitLine> : null}
+        <View style={{ position: "absolute", left: 0, right: 0, top: ENVELOPE.tip * 0.3 * sc }} pointerEvents="none">
+          <FitLine testID="hidden-name-1" style={{ marginLeft: box[0].left, width: box[0].width, textAlign: "center", fontFamily: FF.script, paddingRight: 3, fontSize: 42 * sc, lineHeight: 37 * sc, color: P.deep }}>{t1}</FitLine>
+          {t2 ? <FitLine testID="hidden-name-2" style={{ marginLeft: box[1].left, width: box[1].width, textAlign: "center", fontFamily: FF.script, paddingRight: 3, fontSize: 50 * sc, lineHeight: 37 * sc, color: P.deep }}>{`  ${t2}`}</FitLine> : null}
         </View>
         {unread ? (
           // 小吊牌:同拆信封页挂在信封边上的那张日期牌,这里写几封没读
-          <View style={{ position: "absolute", left: (BW + ew) / 2 - 12, top: 46, width: 34, transform: [{ rotate: "6deg" }], transformOrigin: "17px -14px" }} pointerEvents="none">
+          <View testID="hidden-tag" style={{ position: "absolute", left: (BW + ew) / 2 - 12, top: 46, width: 34, transform: [{ rotate: "6deg" }], transformOrigin: "17px -14px" }} pointerEvents="none">
             <View style={{ position: "absolute", left: 16.5, top: -16, width: 1, height: 17, backgroundColor: P.deep }} />
             <Paper w={34} h={44} d="M6.1 0 L27.9 0 L34 7.9 L34 44 L0 44 L0 7.9 Z" fill={P.tag} sh={P.sh} shadow="paper" texture={0.4} />
             <View style={{ position: "absolute", left: 0, right: 0, top: 9, alignItems: "center" }}>

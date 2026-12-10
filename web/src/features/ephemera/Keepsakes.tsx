@@ -14,12 +14,12 @@ import { calm } from "./calm";
 import Svg, { Path } from "react-native-svg";
 import { GrowingInput } from "../../components/GrowingInput";
 import { type EphemeraError, ephemeraApi, LETTER_MAX, type HerPhoto, type HerState, type HerWrite, type Plan } from "../../lib/ephemeraApi";
-import { Caps, Paper, PaperTex, useStage } from "./components";
+import { Caps, FitText, Paper, PaperTex, useStage } from "./components";
 import { lightboxDimOpacity, lightboxDragRotate, lightboxDragScale, lightboxShouldClose, PEN_RING_MS, PEN_SLOT_IN_MS, PEN_SLOT_OUT_MS, STACK_FAN_V, stackFanValue, stackShouldFly } from "./boxMotion";
 import { dateParts, paperNo } from "./format";
 import { PICK_ERR } from "./PhotoFlow";
 import { deckle } from "./shapes";
-import { FF, rgba, type MapPal, type Skin } from "./theme";
+import { FF, ff, rgba, type MapPal, type Skin } from "./theme";
 import { FlightSpot } from "./flight";
 import { DepthKids } from "./depth";
 import { herEn, herName, himEn, himName } from "../../runtime/session";
@@ -67,7 +67,8 @@ export function Polaroid({ w, h, src, caption, P, children, err, onImgError }: {
           onError={(e) => onImgError?.(e.nativeEvent?.error ? String(e.nativeEvent.error) : "读不出来")} /> : null}
         {err ? <Text testID="polaroid-err" style={{ position: "absolute", left: 8, right: 8, top: 8, fontFamily: FF.serif5, fontSize: 10, lineHeight: 15, color: P.ink }}>{`这张照片没取到 · ${err}`}</Text> : null}
       </View>
-      {caption ? <Text numberOfLines={1} style={{ position: "absolute", left: 10, right: 8, bottom: 7, fontFamily: FF.script, paddingRight: 6, fontSize: Math.max(13, Math.round(w / 12)), color: P.deep }}>{caption}</Text> : null}
+      {/* 下沿那行小字(最多 24 字):长了自动缩字;中文用宋体(花体里没有中文字形) */}
+      {caption ? <FitText testID="polaroid-caption" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4} style={{ position: "absolute", left: 10, right: 8, bottom: 7, fontFamily: ff(caption, FF.script, FF.serif5), paddingRight: 6, fontSize: Math.max(13, Math.round(w / 12)), color: P.deep }}>{caption}</FitText> : null}
       {children}
     </View>
   );
@@ -197,6 +198,17 @@ const LAY: Record<"solo" | "top", Lay> = {
     empty: { left: 204, top: 676, w: 124, h: 150, r: -3 }, letter: { left: -8, top: 664, w: 188, h: 132, r: -7, big: false } },
 };
 /** 齐全那一盒的两样贴着页底摆:按这一页实际可见高度往上让(小样 780 高;矮的手机原位会被底部导航压掉一大半,模拟器实见) */
+/** 回信卡绕中心歪着放(原来固定 4°):卡越长,歪的那一角甩得越远——长回信的右上角跑出屏幕(1500 字时外沿到 441)。
+ *  歪的角度按卡高收小,让转过的卡右沿留在页内(390 − 8);短卡照旧 4°。纯函数,有单测 */
+export function replyTilt(h: number, left: number, w = 224, page = 390, margin = 8): number {
+  const room = page - margin - (left + w / 2);           // 卡中心到页右边还剩多少
+  const reach = (deg: number) => (w / 2) * Math.cos((deg * Math.PI) / 180) + (h / 2) * Math.sin((deg * Math.PI) / 180);
+  if (reach(4) <= room) return 4;
+  let lo = 0, hi = 4;
+  for (let k = 0; k < 20; k++) { const m = (lo + hi) / 2; if (reach(m) <= room) lo = m; else hi = m; }
+  return Math.round(lo * 100) / 100;
+}
+
 export const layFor = (solo: boolean, ph: number): Lay => {
   if (solo) return LAY.solo;
   const t = LAY.top;
@@ -525,6 +537,8 @@ export function LetterPage({ plan, P, M, ph, editing, onEdit, landKey }: { plan:
     replyT.value = 0;
     replyT.value = withDelay(80, withTiming(1, { duration: 640, easing: Easing.bezier(0.3, 0.72, 0.1, 1) }));
   }, [plan.reply?.text, landKey]); // eslint-disable-line react-hooks/exhaustive-deps   // landKey 变=信刚飞落,回信随后压上来
+  // 回信卡歪多少(卡越长歪得越少,转过的角留在页内);先算好再给动画用
+  const tilt = replyTilt(Math.max(176, 78 + replyH + 26), plan.letter ? 150 : 40, 224);
   const replySt = useAnimatedStyle(() => {
     const t = replyT.value;
     return {
@@ -532,7 +546,7 @@ export function LetterPage({ plan, P, M, ph, editing, onEdit, landKey }: { plan:
       transform: [
         { translateX: interpolate(t, [0, 0.7, 1], [70, -4, 0]) },
         { translateY: interpolate(t, [0, 0.7, 1], [120, -6, 0]) },
-        { rotate: `${interpolate(t, [0, 0.7, 1], [14, 2, 4])}deg` },
+        { rotate: `${interpolate(t, [0, 0.7, 1], [14, Math.min(2, tilt), tilt])}deg` },
       ],
     };
   });

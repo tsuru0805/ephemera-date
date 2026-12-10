@@ -1,8 +1,8 @@
 // 补记页与纪念盒编辑态共用的零件:
 // 书脊那条(日期 / 名字 / 五本迷你书脊)、地点类型一排、淡显未敲数字的时间框、地名候选条、她的一句话(小爱心 + 细线)、编号章。
 // 不放说明句、不放占位提示字(memory feedback_no_explanatory_text_in_app)。
-import { forwardRef, useEffect, useRef, useState, type ComponentProps } from "react";
-import { Modal, Pressable, ScrollView, Text, TextInput, View, type TextStyle, type ViewStyle } from "react-native";
+import { forwardRef, useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
+import { Modal, Pressable, ScrollView, Text, TextInput, View, type LayoutChangeEvent, type TextStyle, type ViewStyle } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, Easing } from "react-native-reanimated";
 import Svg, { Path, SvgXml } from "react-native-svg";
 import { ephemeraApi, type PlaceHit } from "../../lib/ephemeraApi";
@@ -10,6 +10,7 @@ import { BF_COLORS, maskParts } from "./backfill";
 import { asKind, icon } from "./icons";
 import { kindZhLine, useKinds } from "./kinds";
 import { alpha, FF, planCol, type MapPal, type PlanColor } from "./theme";
+import { routeRowH, RT_ROW } from "./boxMotion";
 import { getSession, herName } from "../../runtime/session";
 
 
@@ -29,6 +30,17 @@ export function Caret({ color, h }: { color: string; h: number }) {
 /** 空格里的淡字。
  *  「App 不放说明」的例外,只用于补记页与纪念盒编辑态的输入框 */
 /** 中文名上限(引擎定:20 字、单行) */
+/** 路线页/补记页的行距:各站左栏量出真实高度(onCol(行键, 左栏在行内的 top) 挂到左栏 onLayout),取最高那站统一撑开。
+ * keys=当前在页上的行(删掉的行不再算) */
+export function useRowHeights(keys: readonly string[], min = RT_ROW) {
+  const [bottoms, setBottoms] = useState<Record<string, number>>({});
+  const onCol = useCallback((k: string, top: number) => (e: LayoutChangeEvent) => {
+    const b = Math.ceil(top + e.nativeEvent.layout.height);
+    setBottoms((m) => (m[k] === b ? m : { ...m, [k]: b }));
+  }, []);
+  return { rowH: routeRowH(keys.map((k) => bottoms[k] ?? 0), min), onCol };
+}
+
 export const ZH_MAX = 20;
 export const HINT = { kind: "选个种类", date: "05.03", time: "14:00", name: "起个英文名", nameZh: "中文名，可不填", place: "去了哪里 / 做了什么", line: "这一站想记下的一句" } as const;
 

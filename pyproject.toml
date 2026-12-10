@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ephemera-date"
-version = "0.1.0"
+version = "0.1.1"
 description = "Ephemera — 一次约会做成一套会一点点拆开、最后能收藏的数字纸品"
 readme = "README.md"
 requires-python = ">=3.10"

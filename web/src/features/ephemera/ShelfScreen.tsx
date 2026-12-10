@@ -8,7 +8,7 @@ import { calm } from "./calm";
 import { LinearGradient } from "expo-linear-gradient";
 import { SvgXml } from "react-native-svg";
 import type { Plan } from "../../lib/ephemeraApi";
-import { NavBar, PaperTex, Stage, useStage, FitText } from "./components";
+import { NavBar, PaperTex, Stage, useStage, FitText, naturalWidth } from "./components";
 import { dateParts, paperNo, stopsMain, titleLines, titleZh, vertical } from "./format";
 import { boxMarkXml } from "./icons";
 import { keptPlans, nextPlan, usePlans, useSkin } from "./store";
@@ -77,14 +77,21 @@ export function shelfRows<T>(kept: T[]): Array<Array<{ p: T; k: number; w: numbe
   return rows.filter((r, i) => i === 0 || r.length);
 }
 
-/** 书脊上的中文小字(竖排,一字 12 高,从 94 起)不许压到竖排英文花体上:英文从书脊下方 h-52 往上长,
- * 长度按花体平均字宽 0.38 字号估(实拍量 Cafe Matinee);放不下就截短,最后一格换「⋯」(实拍:短书脊 + 长名会叠在一起) */
-export function spineZh(zh: string, en: string, h: number, fs: number): string {
-  const enTop = h - 52 - en.length * fs * 0.38;
-  const room = Math.floor((enTop - 8 - 94) / 12);
-  const cs = [...zh];
-  if (cs.length <= room) return zh;
-  return room <= 1 ? "" : cs.slice(0, room - 1).join("") + "⋯";
+/** 书脊竖排区:编号下面(中文从 94 起,一字 12 高)到日期上面(英文花体从 h-52 往上长),中间留 8 空。 */
+const SPINE_ZH_TOP = 94, SPINE_EN_FOOT = 52, SPINE_GAP = 8, SPINE_ZH_STEP = 12;
+/** 花体在书脊上最小缩到原字号的这么多(再小就看不清了) */
+export const SPINE_EN_MIN = 0.4;
+/** 竖排区怎么分:中文先排完整,英文框=下面剩下的长度(花体在框里自动缩);英文缩到 SPINE_EN_MIN 还放不下时才截中文(末格「⋯」)。
+ * enW=英文按原字号的自然宽(量不到就按花体平均字宽 0.38 字号估)。纯函数,有单测 */
+export function spineLayout(zh: string | null, enW: number, h: number): { zh: string; enBox: number } {
+  const room = h - SPINE_EN_FOOT - SPINE_ZH_TOP - SPINE_GAP;
+  const cs = [...(zh ?? "")];
+  if (!cs.length) return { zh: "", enBox: h - SPINE_EN_FOOT - SPINE_ZH_TOP + 6 };
+  const need = cs.length * SPINE_ZH_STEP;
+  if (room - need >= enW * SPINE_EN_MIN) return { zh: zh!, enBox: room - need };
+  const enBox = Math.min(room, Math.ceil(enW * SPINE_EN_MIN));
+  const fit = Math.floor((room - enBox) / SPINE_ZH_STEP);
+  return { zh: fit <= 1 ? "" : cs.slice(0, fit - 1).join("") + "⋯", enBox };
 }
 
 /** 补记入口:一本没印字的书脊(小样 blankSpine:纸色、细框 .35、空圆章、「No.」、两道细线、中间一道竖线,向左歪 4°) */
@@ -115,6 +122,8 @@ function Spine({ p, w, h, left, top, lean, delay, M, onPress }: { p: Plan; w: nu
   const st = useAnimatedStyle(() => ({ opacity: Math.min(1, t.value * 1.5), transform: [{ rotate: lean ? "-6deg" : "0deg" }, { translateY: 30 * (1 - t.value) }] }));
   const [t1, t2] = titleLines(p);
   const dp = dateParts(p.date);
+  const en = `${t1} ${t2}`.trim(), fs = w > 70 ? 30 : 26;
+  const lay = spineLayout(titleZh(p), naturalWidth(en, FF.script, fs) ?? en.length * fs * 0.38, h);
   return (
     <FlightSpot k={`spine:${p.id}`} rot={lean ? -6 : 0} style={[{ position: "absolute", left, top, width: w, height: h, transformOrigin: "bottom", shadowColor: `rgb(${P.sh})`, shadowOpacity: 0.22, shadowRadius: 10, shadowOffset: { width: 0, height: 8 } }, st]}>
       <Pressable onPress={onPress} style={{ flex: 1, backgroundColor: c.c, overflow: "hidden" }} accessibilityLabel={`${t1} ${t2}`}>
@@ -125,9 +134,10 @@ function Spine({ p, w, h, left, top, lean, delay, M, onPress }: { p: Plan; w: nu
         <Text style={{ position: "absolute", left: 0, right: 0, top: 58, textAlign: "center", fontFamily: FF.pf7, fontSize: 7, letterSpacing: 1.3, color: ink }}>NO.</Text>
         <Text style={{ position: "absolute", left: 0, right: 0, top: 70, textAlign: "center", fontFamily: FF.pf9, fontSize: 13, color: ink }}>{paperNo(p)}</Text>
         {/* 中英都有:中文小字竖排在编号下面(小样:宋体 500 10,字距 .2em,透明度 .85) */}
-        {titleZh(p) ? <Text testID="spine-zh" style={{ position: "absolute", left: 0, right: 0, top: 94, textAlign: "center", fontFamily: FF.serif5, fontSize: 10, lineHeight: 12, color: ink, opacity: 0.85 }}>{vertical(spineZh(titleZh(p)!, `${t1} ${t2}`.trim(), h, w > 70 ? 30 : 26))}</Text> : null}
-        {/* 竖排花体名:文字框按中心转 -90°,字的开头落在书脊下方(原型 .vcap) */}
-        <FitText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ position: "absolute", width: h - 140, height: 40, left: w / 2 - (h - 140) / 2, top: h - 52 - (h - 140) / 2 - 20, fontFamily: FF.script, paddingRight: 8, fontSize: w > 70 ? 30 : 26, lineHeight: 40, color: ink, transform: [{ rotate: "-90deg" }] }}>{`${t1} ${t2}`.trim()}</FitText>
+        {lay.zh ? <Text testID="spine-zh" style={{ position: "absolute", left: 0, right: 0, top: 94, textAlign: "center", fontFamily: FF.serif5, fontSize: 10, lineHeight: 12, color: ink, opacity: 0.85 }}>{vertical(lay.zh)}</Text> : null}
+        {/* 竖排花体名:文字框按中心转 -90°,字的开头落在书脊下方(原型 .vcap)。框长=中文排完剩下的那段;
+            显式 maxWidth——网页上 Text 默认最宽=父框宽(书脊才 60-84),不写会被夹窄、转过去落到书脊外被裁掉 */}
+        <FitText testID="spine-en" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={SPINE_EN_MIN} style={{ position: "absolute", width: lay.enBox, maxWidth: lay.enBox, height: 40, left: w / 2 - lay.enBox / 2, top: h - SPINE_EN_FOOT - lay.enBox / 2 - 20, fontFamily: FF.script, paddingRight: 8, fontSize: fs, lineHeight: 40, color: ink, transform: [{ rotate: "-90deg" }] }}>{en}</FitText>
         <Text style={{ position: "absolute", left: 0, right: 0, bottom: 20, textAlign: "center", fontFamily: FF.pf7, fontSize: 6.5, letterSpacing: 0.9, color: ink }}>{dp.dot}</Text>
       </Pressable>
     </FlightSpot>

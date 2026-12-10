@@ -471,14 +471,25 @@ export function scriptRoom(style: StyleProp<TextStyle>): TextStyle | null {
  *  then the usual ellipsis. Measured again when a font file arrives (the size of the glyphs changes). */
 let measureCtx: CanvasRenderingContext2D | null = null;
 /** Width of one line of text at `px` in the element's computed font, letter spacing included. */
+/** The text as drawn: text-transform applied (an uppercase title is measured in capitals, not as written) */
+export function shownText(text: string, transform: string): string {
+  if (transform === "uppercase") return text.toUpperCase();
+  if (transform === "lowercase") return text.toLowerCase();
+  if (transform === "capitalize") return text.replace(/(^|\s)(\S)/g, (_m, a: string, b: string) => a + b.toUpperCase());
+  return text;
+}
 export function textWidth(text: string, px: number, cs: CSSStyleDeclaration): number {
   measureCtx ??= typeof document !== "undefined" ? document.createElement("canvas").getContext("2d") : null;
   if (!measureCtx) return 0;
   measureCtx.font = `${cs.fontStyle} ${cs.fontWeight} ${px}px ${cs.fontFamily}`;
   const ls = parseFloat(cs.letterSpacing) || 0;
   const scale = parseFloat(cs.fontSize) ? px / parseFloat(cs.fontSize) : 1;
-  return measureCtx.measureText(text).width + ls * scale * [...text].length;
+  const t = shownText(text, cs.textTransform);
+  return measureCtx.measureText(t).width + ls * scale * [...t].length;
 }
+/** One line fits its room with this much to spare (px): a sub-pixel overrun is enough for the browser's ellipsis
+ *  (measured: 「Map」 51.27 in 51 → 「M…」, a title 266.71 in 266 → 「UNDER THE LANTER…」) */
+export const FIT_SPARE = 1;
 /** Width of `text` at `px` in a font family (canvas measureText): the natural width a line would take. */
 export function naturalWidth(text: string, family: string, px: number): number | null {
   measureCtx ??= typeof document !== "undefined" ? document.createElement("canvas").getContext("2d") : null;
@@ -586,6 +597,11 @@ export function FitText({ style, minimumFontScale = 0.35, children, ...rest }: R
       // then the DOM's own word (script faces overhang their advance widths): step down while it still overflows
       el.style.fontSize = `${fs}px`;
       for (let k = 0; k < 12 && fs > min && el.scrollWidth > el.clientWidth; k++) {
+        fs = Math.max(min, fs * 0.97);
+        el.style.fontSize = `${fs}px`;
+      }
+      // and the measured line itself, sub-pixel: scrollWidth is a whole number and calls 266.71 in 266 a fit
+      for (let k = 0; k < 12 && fs > min && avail > 0 && textWidth(children, fs, getComputedStyle(el)) > avail - FIT_SPARE; k++) {
         fs = Math.max(min, fs * 0.97);
         el.style.fontSize = `${fs}px`;
       }
