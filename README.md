@@ -34,6 +34,8 @@ Ephemera——收藏界用来形容那些"不被设计为保存、但被保存�
 
 <p align="center"><b><a href="https://tsuru0805.github.io/ephemera-date/">手机上点开就能玩的试玩 ↗</a></b>（假数据 + 快进时钟，零安装）</p>
 
+<p align="center"><a href="CHANGELOG.md">最新版本与更新记录</a> · <a href="THANKS.md">致谢</a></p>
+
 ## 一次约会是怎么走的
 
 一边是写约会的 AI（下面称「他」），一边是收约会的人（下面称「她」）。称呼可以改，见配置。
