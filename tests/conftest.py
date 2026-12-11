@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import sys
+from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -94,6 +95,21 @@ def install_network_guard(monkeypatch) -> None:
 def _no_network(monkeypatch):
     clear_proxies(monkeypatch)
     install_network_guard(monkeypatch)
+
+
+# The tests write dates in the autumn of 2026 (a date on 10-28, written on 10-20) and pass explicit times to most
+# calls, but a few steps (HTTP routes, /context) read the engine's own clock. Left on the wall clock, they passed
+# while the real date was before the dates in the tests and failed after it (from 2026-12, four tests). The engine's
+# clock is frozen at the day the suite was written; a test that needs another moment sets it (api.clock, now=...).
+FROZEN_NOW = datetime(2026, 10, 27, 12, 0, tzinfo=TZ)
+
+
+@pytest.fixture(autouse=True)
+def _frozen_clock(monkeypatch):
+    from ephemera_date import her as date_her
+    from ephemera_date import plan as dp
+    monkeypatch.setattr(dp, "_now", lambda: FROZEN_NOW)
+    monkeypatch.setattr(date_her, "_now", lambda: FROZEN_NOW)
 
 
 @pytest.fixture(autouse=True)

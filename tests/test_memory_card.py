@@ -795,12 +795,12 @@ def test_card_followup_edited_after_queue_wins():
 
 
 def test_queued_followup_newer_than_card_edit_wins():
-    import time as _t
+    from ephemera_date import plan as _dp
     pid = make_done()
     run()
     p = cards()[0]
     add_followup(p, "卡上早先写的")
-    earlier = _t.time() - 100
+    earlier = _dp._now().timestamp() - 100     # older than the queue, on the engine's own clock (frozen in tests)
     os.utime(p, (earlier, earlier))
     memory.queue_followup(pid, "排队的后续")
     assert run() == {pid: "updated"}
